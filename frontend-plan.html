@@ -1,0 +1,1320 @@
+<!doctype html>
+<html lang="en" class="t-light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendly Frontend Plan</title>
+<script>
+  // Page theme: follow the system unless a choice was saved.
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('spendly-plan-theme'); } catch (e) {}
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.className = dark ? 't-dark' : 't-light';
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky contents rail on the left, a 720px reading column, screen previews breaking out to 1120px. */
+
+/* ---------- Tokens. The same two sets drive this page and the app previews. ---------- */
+.t-light {
+  color-scheme: light;
+  --page: #f5f5f2; --surface: #fcfcfb; --sunken: #eeede8; --raised: #ffffff;
+  --ink: #111110; --ink2: #52514e; --muted: #75736d;
+  --line: #e1e0d9; --line-strong: #c3c2b7;
+  --accent: #2a78d6; --accent-ink: #1c5cab; --accent-wash: #e4eefb; --on-accent: #ffffff;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --good: #0ca30c; --good-ink: #006300; --good-wash: #e2f3e2;
+  --warn: #fab219; --warn-ink: #7a5200; --warn-wash: #fdf1d3;
+  --crit: #d03b3b; --crit-ink: #ad2727; --crit-wash: #fbe7e7;
+  --scrim: rgba(17, 17, 16, .42);
+  --shadow: 0 1px 2px rgba(17,17,16,.06), 0 8px 24px rgba(17,17,16,.08);
+}
+.t-dark {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --sunken: #131312; --raised: #232322;
+  --ink: #f0efec; --ink2: #c3c2b7; --muted: #96948d;
+  --line: #2c2c2a; --line-strong: #3d3d3a;
+  --accent: #3987e5; --accent-ink: #86b6ef; --accent-wash: #15273f; --on-accent: #ffffff;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  --good: #0ca30c; --good-ink: #4cc24c; --good-wash: #12301a;
+  --warn: #fab219; --warn-ink: #fab219; --warn-wash: #3a2d0e;
+  --crit: #d03b3b; --crit-ink: #f08a8a; --crit-wash: #3b1a1a;
+  --scrim: rgba(0, 0, 0, .6);
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.45);
+}
+:root {
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* ---------- Document ---------- */
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.62 var(--font-ui); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent-ink); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar-in { max-width: 1400px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 15px var(--font-display); }
+.brand small { font: 400 13px var(--font-ui); color: var(--muted); }
+.mark { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); position: relative; flex: none; }
+.mark::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 5px; height: 6px; border-radius: 1px 1px 0 0; background: var(--on-accent); clip-path: polygon(0 60%, 33% 60%, 33% 25%, 66% 25%, 66% 0, 100% 0, 100% 100%, 0 100%); }
+.controls { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--ink2); flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { font: 500 13px var(--font-ui); color: var(--ink2); background: none; border: 0; padding: 5px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent-ink); }
+.tbtn { font: 500 13px var(--font-ui); color: var(--ink2); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+
+.layout { max-width: 1400px; margin: 0 auto; padding: 0 24px 96px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; }
+.toc { position: sticky; top: 76px; align-self: start; padding-top: 40px; font-size: 13px; }
+.toc b { display: block; font: 600 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.toc a { display: block; padding: 4px 0; color: var(--ink2); text-decoration: none; }
+.toc a:hover { color: var(--ink); }
+.toc a.sub { padding-left: 12px; color: var(--muted); }
+main { min-width: 0; max-width: 1120px; }
+main > section { padding-top: 56px; }
+.prose { max-width: 720px; }
+
+h1 { font: 600 40px/1.1 var(--font-display); letter-spacing: -.02em; margin: 0 0 14px; text-wrap: balance; }
+h2 { font: 600 24px/1.2 var(--font-display); letter-spacing: -.01em; margin: 0 0 12px; text-wrap: balance; }
+h3 { font: 600 17px/1.3 var(--font-display); margin: 0 0 6px; }
+h4 { font: 600 12px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+p { margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--ink2); max-width: 680px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+.meta b { color: var(--ink2); font-weight: 500; }
+ul { margin: 0 0 12px; padding-left: 18px; }
+li { margin-bottom: 4px; }
+code { font: 13px var(--font-mono); background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+pre { font: 12.5px/1.6 var(--font-mono); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0 0 12px; }
+pre code { background: none; padding: 0; font: inherit; }
+.cm { color: var(--muted); }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.panel ul:last-child, .panel p:last-child { margin-bottom: 0; }
+.note { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--ink2); margin: 16px 0; max-width: 720px; }
+
+.tw { overflow-x: auto; margin-bottom: 12px; }
+table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.t th { text-align: left; font: 600 12px var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+table.t td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.t td:first-child { font-weight: 500; white-space: nowrap; }
+
+/* Boundary diagram */
+.layers { display: grid; gap: 0; max-width: 720px; margin: 16px 0; }
+.layer { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--surface); }
+.layer.mine { border-color: var(--accent); }
+.layer .tag { font: 600 11px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.layer.mine .tag { color: var(--accent-ink); }
+.layer h3 { margin: 2px 0 10px; font-size: 15px; }
+.boxes { display: flex; flex-wrap: wrap; gap: 6px; }
+.boxes span { font-size: 13px; padding: 4px 10px; border-radius: 6px; background: var(--sunken); color: var(--ink2); }
+.layer.mine .boxes span { background: var(--accent-wash); color: var(--accent-ink); }
+.seam { margin: 0 24px; padding: 10px 14px; border-left: 2px dashed var(--line-strong); border-right: 2px dashed var(--line-strong); font-size: 13px; color: var(--ink2); text-align: center; }
+.seam b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
+
+/* Journey strip */
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0; counter-reset: step; }
+.flow a { counter-increment: step; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: block; }
+.flow a:hover { border-color: var(--accent); }
+.flow a::before { content: counter(step); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-wash); color: var(--accent-ink); font: 600 12px var(--font-ui); margin-bottom: 8px; }
+.flow b { display: block; font: 600 15px var(--font-display); }
+.flow span { font-size: 13px; color: var(--ink2); }
+
+/* Token swatches */
+.swatch-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0; }
+.swatches { background: var(--page); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 16px; }
+.swatches h4 { margin-bottom: 12px; }
+.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 10px; }
+.sw i { display: block; height: 34px; border-radius: 6px; border: 1px solid var(--line); }
+.sw span { display: block; font: 11px var(--font-mono); color: var(--ink2); margin-top: 4px; }
+.sw-row { display: flex; gap: 4px; margin-top: 14px; }
+.sw-row i { flex: 1; height: 22px; border-radius: 4px; }
+
+/* Screen blocks */
+.screen { padding-top: 44px; }
+.screen-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 4px; }
+.route { font: 12px var(--font-mono); color: var(--muted); }
+.phase { font: 600 11px var(--font-ui); letter-spacing: .05em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent-wash); border-radius: 999px; padding: 2px 9px; }
+.pair { display: grid; gap: 16px; margin: 14px 0 16px; }
+.shot { margin: 0; }
+.shot figcaption { font: 600 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.frame { position: relative; aspect-ratio: 1200 / 720; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--page); }
+.spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 28px; font-size: 14px; }
+.spec ul { color: var(--ink2); }
+
+/* ---------- App previews (drawn at 1200 x 720, scaled to fit the frame) ---------- */
+.m-screen { position: absolute; left: 0; top: 0; width: 1200px; height: 720px; transform-origin: 0 0; transform: scale(var(--s, 1)); font: 13px/1.4 var(--font-ui); color: var(--ink); background: var(--page); font-variant-numeric: tabular-nums; }
+.m-screen svg.ic { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.m-app { display: flex; height: 100%; position: relative; }
+.m-side { width: 208px; flex: none; border-right: 1px solid var(--line); background: var(--sunken); padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+.m-logo { display: flex; align-items: center; gap: 9px; padding: 2px 8px; font: 600 16px var(--font-display); }
+.m-nav { display: flex; flex-direction: column; gap: 2px; }
+.m-nav span { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: var(--ink2); }
+.m-nav span.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.m-nav.off span { opacity: .45; }
+.m-side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.m-local { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); padding: 0 4px; }
+.m-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.m-top { height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.m-top h1 { font: 600 17px var(--font-display); letter-spacing: 0; margin: 0; }
+.m-row { display: flex; align-items: center; gap: 8px; }
+.m-row.sb { justify-content: space-between; }
+.m-body { flex: 1; min-height: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+.m-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); font-weight: 500; white-space: nowrap; }
+.m-btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.m-btn.ghost { border-color: transparent; background: none; color: var(--ink2); }
+.m-btn.danger { color: var(--crit-ink); }
+.m-btn.dis { opacity: .45; }
+.m-btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.m-ibtn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--ink2); border: 1px solid var(--line); background: var(--surface); }
+.m-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.m-card h3 { font: 600 13px var(--font-ui); margin: 0; }
+.m-sub { color: var(--muted); font-size: 12px; }
+.m-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink2); white-space: nowrap; }
+.m-chip.warn { background: var(--warn-wash); color: var(--warn-ink); border-color: transparent; }
+.m-chip.crit { background: var(--crit-wash); color: var(--crit-ink); border-color: transparent; }
+.m-chip.good { background: var(--good-wash); color: var(--good-ink); border-color: transparent; }
+.m-chip.info { background: var(--accent-wash); color: var(--accent-ink); border-color: transparent; }
+.m-sel { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.m-sel svg { color: var(--muted); }
+.m-input { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); }
+.m-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.m-seg span { padding: 0 12px; height: 30px; display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); }
+.m-seg span + span { border-left: 1px solid var(--line); }
+.m-seg span.on { background: var(--accent-wash); color: var(--accent-ink); font-weight: 600; }
+.m-seg em { font-style: normal; font-size: 11px; color: var(--muted); }
+.m-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.m-av { width: 22px; height: 22px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); display: inline-grid; place-items: center; font: 600 11px var(--font-ui); color: var(--ink2); flex: none; }
+.m-mono { font-family: var(--font-mono); font-size: 12px; }
+.m-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.m-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 10px; height: 32px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.m-table td { position: relative; padding: 0 10px; height: 34px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-table .num { text-align: right; }
+.m-table tr.sel td { background: var(--accent-wash); }
+.m-in { color: var(--good-ink); }
+.m-cb { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--line-strong); display: inline-grid; place-items: center; vertical-align: middle; color: var(--on-accent); }
+.m-cb.on { background: var(--accent); border-color: var(--accent); }
+
+/* welcome + parsing */
+.m-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+.m-drop { width: 560px; border: 1.5px dashed var(--line-strong); border-radius: 14px; background: var(--surface); padding: 36px 32px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.m-drop h2 { font: 600 20px var(--font-display); margin: 6px 0 0; letter-spacing: 0; }
+.m-drop p { color: var(--ink2); margin: 0 0 8px; max-width: 380px; }
+.m-drop-ic { width: 44px; height: 44px; border-radius: 12px; background: var(--accent-wash); color: var(--accent-ink); display: grid; place-items: center; }
+.m-steps3 { display: flex; gap: 12px; width: 560px; }
+.m-steps3 div { flex: 1; font-size: 12px; color: var(--ink2); }
+.m-steps3 b { display: block; color: var(--ink); font-size: 13px; }
+.m-steps3 i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); font-size: 11px; font-weight: 600; margin-bottom: 6px; }
+.m-pipe { display: flex; flex-direction: column; }
+.m-pipe > div { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; height: 38px; border-bottom: 1px solid var(--line); }
+.m-pipe > div:last-child { border-bottom: 0; }
+.m-st { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; }
+.m-st.done { background: var(--good-wash); color: var(--good-ink); }
+.m-st.run { border: 2px solid var(--accent-wash); border-top-color: var(--accent); }
+.m-st.wait { border: 1.5px solid var(--line-strong); }
+.m-prog { height: 4px; border-radius: 2px; background: var(--accent-wash); overflow: hidden; }
+.m-prog i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.m-skel { height: 10px; border-radius: 3px; background: var(--sunken); }
+
+/* review */
+.m-rv th { height: 58px; vertical-align: middle; background: var(--sunken); border-bottom: 1px solid var(--line-strong); }
+.m-rv th .src { font: 500 12px var(--font-mono); color: var(--ink); }
+.m-rv th .map { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 11px; color: var(--accent-ink); background: var(--accent-wash); border-radius: 4px; padding: 1px 6px; }
+.m-rv th .map.ign { color: var(--muted); background: none; border: 1px dashed var(--line-strong); }
+.m-rv td { font-family: var(--font-mono); font-size: 12px; border-right: 1px solid var(--line); }
+.m-rv td:last-child, .m-rv td:first-child { border-right: 0; font-family: var(--font-ui); }
+.m-rv td.ign { color: var(--muted); }
+.m-rv td.rn { color: var(--muted); text-align: right; }
+.m-rv tr.dup td { background: var(--sunken); color: var(--muted); }
+.m-rv td.err { background: var(--crit-wash); box-shadow: inset 0 0 0 1.5px var(--crit); color: var(--crit-ink); }
+.m-rv td.edit { background: var(--raised); box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); }
+.m-rv td.edit::after { content: ""; display: inline-block; width: 1px; height: 14px; background: var(--ink); vertical-align: -3px; margin-left: 1px; }
+.m-rv td.ed::before { content: ""; position: absolute; top: 0; right: 0; border: 4px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent); }
+.m-foot { margin: 0 -24px -20px; padding: 0 24px; height: 56px; flex: none; border-top: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: space-between; }
+.m-overlay { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; }
+.m-dialog { width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px; box-shadow: var(--shadow); }
+.m-dialog h2 { font: 600 18px var(--font-display); margin: 0 0 4px; letter-spacing: 0; }
+.m-dl { display: grid; grid-template-columns: 120px 1fr; gap: 0; margin: 14px 0; border-top: 1px solid var(--line); }
+.m-dl > * { padding: 8px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+.m-dl dt { color: var(--muted); }
+.m-dl dd { margin: 0; justify-content: flex-end; text-align: right; gap: 8px; }
+
+/* dashboard */
+.m-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.m-kpi { padding: 12px 16px; }
+.m-kpi .lbl { color: var(--ink2); font-size: 12px; }
+.m-kpi .val { font: 600 23px/1.25 var(--font-ui); letter-spacing: -.01em; font-variant-numeric: normal; }
+.m-kpi .dl { font-size: 12px; color: var(--muted); }
+.m-kpi .up-bad { color: var(--crit-ink); font-weight: 500; }
+.m-kpi .up-good { color: var(--good-ink); font-weight: 500; }
+.m-g2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.m-g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.m-chart text { font: 11px var(--font-ui); fill: var(--muted); }
+.m-chart text.v { fill: var(--ink); font-weight: 600; }
+.m-cat { display: grid; grid-template-columns: 112px 1fr 68px; align-items: center; gap: 8px; height: 25px; }
+.m-cat .nm { display: flex; align-items: center; gap: 7px; }
+.m-cat .trk { height: 8px; }
+.m-cat .trk i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.m-cat .amt { text-align: right; }
+.m-li { display: flex; align-items: center; gap: 9px; height: 30px; border-bottom: 1px solid var(--line); }
+.m-li:last-child { border-bottom: 0; }
+.m-li .gr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.m-link { color: var(--accent-ink); font-size: 12px; }
+
+/* transactions drawer, budgets */
+.m-split { display: grid; grid-template-columns: 1fr 276px; gap: 16px; flex: 1; min-height: 0; }
+.m-field { display: flex; flex-direction: column; gap: 4px; }
+.m-field label { font-size: 12px; color: var(--muted); }
+.m-tog { width: 30px; height: 18px; border-radius: 9px; background: var(--accent); position: relative; flex: none; }
+.m-tog::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--on-accent); }
+.m-bud { display: grid; grid-template-columns: 130px 1fr 150px 118px; align-items: center; gap: 14px; height: 58px; border-bottom: 1px solid var(--line); }
+.m-bud:last-child { border-bottom: 0; }
+.m-meter { height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--mc) 20%, var(--surface)); }
+.m-meter i { display: block; height: 100%; background: var(--mc); border-radius: 4px; }
+.m-banner { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: var(--accent-wash); color: var(--ink); }
+
+
+/* ---------- Preview frames: one device and theme at a time, chosen in the top bar ---------- */
+.pair { display: block; }
+.pair:not([data-d="desktop"]) .shot { background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px 24px; }
+.frame { aspect-ratio: auto; border: 0; box-shadow: 0 0 0 1px var(--line-strong); margin: 0 auto; }
+.pair[data-d="tablet"] .frame { border-radius: 16px; }
+.pair[data-d="mobile"] .frame { border-radius: 28px; box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 6px var(--surface), 0 0 0 7px var(--line-strong); margin-top: 8px; margin-bottom: 8px; }
+.m-screen { height: auto; display: flex; flex-direction: column; }
+.m-app { height: auto; flex: 1; }
+.m-nav em, .m-logo em, .m-btn em { font-style: normal; }
+.m-ibtn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.m-drop, .m-steps3 { width: 100%; max-width: 560px; }
+.m-narrow { width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+.m-av.lg { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+.m-kpis.k3 { grid-template-columns: repeat(3, 1fr); }
+.m-dash { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.m-dash > .m-card { grid-column: span 2; }
+.m-dash > .c-chart { grid-column: span 4; }
+.m-tall td { height: 40px; }
+.m-tall2 td { height: 44px; }
+.m-rv td.ui, .m-rv td.si { font-family: var(--font-ui); }
+.m-rv td:last-child { font-family: inherit; }
+.m-rv td.si { text-align: center; padding: 0; }
+.m-fade { position: absolute; top: 0; right: 0; bottom: 0; width: 48px; background: linear-gradient(to right, transparent, var(--surface)); pointer-events: none; }
+.m-budg { display: grid; grid-template-columns: 1fr 260px; gap: 16px; align-items: start; }
+.m-bside { display: flex; flex-direction: column; gap: 16px; }
+.m-bud .amt, .m-bud .st { text-align: right; }
+.m-banner .tx { flex: 1; }
+.m-tx { display: flex; align-items: center; gap: 10px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.m-tx:last-child { border-bottom: 0; }
+.m-tx .gr { flex: 1; min-width: 0; }
+.m-tx .t { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-imp { display: grid; gap: 6px; padding: 12px 14px; }
+.m-imp .gr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.m-rcs { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.m-rc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.m-rc.dup { background: var(--sunken); color: var(--muted); }
+.m-rc .f { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.m-rc label { display: block; font: 10.5px var(--font-mono); color: var(--muted); margin-bottom: 3px; white-space: nowrap; }
+.m-rc .v { font: 12px var(--font-mono); height: 28px; display: flex; align-items: center; padding: 0 8px; border-radius: 5px; border: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.m-rc .v.err { background: var(--crit-wash); border-color: var(--crit); color: var(--crit-ink); }
+.m-rc .v.edit { background: var(--raised); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--ink); }
+
+/* Tablet: icon sidebar, two-column dashboard, drawer over the table */
+.d-tablet .m-side { width: 64px; padding: 16px 10px; align-items: center; }
+.d-tablet .m-logo { padding: 2px 0; }
+.d-tablet .m-logo em, .d-tablet .m-nav em, .d-tablet .m-local, .d-tablet .m-side-foot em { display: none; }
+.d-tablet .m-nav span { padding: 10px; justify-content: center; }
+.d-tablet .m-side-foot .m-btn { width: 40px; height: 40px; padding: 0; }
+.d-tablet .m-kpis { gap: 12px; }
+.d-tablet .m-kpis:not(.k3) .m-kpi { padding: 12px; }
+.d-tablet .m-kpis:not(.k3) .val { font-size: 21px; }
+.d-tablet .m-dash { grid-template-columns: 1fr 1fr; }
+.d-tablet .m-dash > .m-card { grid-column: auto; }
+.d-tablet .m-dash > .c-chart { grid-column: span 2; }
+.d-tablet .m-split { grid-template-columns: 1fr; position: relative; }
+.d-tablet .m-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; box-shadow: var(--shadow); }
+.d-tablet .m-budg { grid-template-columns: 1fr; }
+.d-tablet .m-bside { flex-direction: row; order: -1; }
+.d-tablet .m-bside > .m-card { flex: 1; }
+.d-tablet .m-bside > .m-sub { display: none; }
+
+/* Phone: bottom navigation, single column, tables become lists */
+.d-mobile .m-app { flex-direction: column-reverse; }
+.d-mobile .m-side { width: auto; flex-direction: row; padding: 6px 4px 10px; border-right: 0; border-top: 1px solid var(--line); gap: 0; }
+.d-mobile .m-logo, .d-mobile .m-side-foot { display: none; }
+.d-mobile .m-nav { flex-direction: row; flex: 1; gap: 0; }
+.d-mobile .m-nav span { flex: 1; flex-direction: column; gap: 3px; font-size: 10px; padding: 6px 0; justify-content: center; }
+.d-mobile .m-nav span.on { background: none; box-shadow: none; color: var(--accent-ink); }
+.d-mobile .m-top { height: 52px; padding: 0 16px; }
+.d-mobile .m-body { padding: 16px; gap: 12px; }
+.d-mobile .m-foot { margin: 0 -16px -16px; padding: 0 16px; height: 64px; }
+.d-mobile .m-row.wrap { flex-wrap: wrap; }
+.d-mobile .m-drop { padding: 28px 20px; }
+.d-mobile .m-steps3 { flex-direction: column; gap: 14px; }
+.d-mobile .m-steps3 div { display: grid; grid-template-columns: 30px 1fr; }
+.d-mobile .m-steps3 i { grid-row: span 2; margin: 0; }
+.d-mobile .m-seg { align-self: flex-start; }
+.d-mobile .m-kpis { grid-template-columns: 1fr 1fr; gap: 12px; }
+.d-mobile .m-kpi { padding: 12px 14px; }
+.d-mobile .m-kpi .val { font-size: 20px; }
+.d-mobile .m-kpis.k3 > :nth-child(3) { display: none; }
+.d-mobile .m-dash { grid-template-columns: 1fr; gap: 12px; }
+.d-mobile .m-dash > .m-card { grid-column: auto; }
+.d-mobile .m-overlay { place-items: end stretch; }
+.d-mobile .m-dialog { width: auto; border-radius: 16px 16px 0 0; padding: 20px 16px 24px; }
+.d-mobile .m-dialog .acts { flex-direction: column-reverse; align-items: stretch; }
+.d-mobile .m-dialog .acts .m-btn { height: 40px; }
+.d-mobile .m-banner { flex-wrap: wrap; }
+.d-mobile .m-banner > svg { display: none; }
+.d-mobile .m-banner .tx { flex: 1 1 100%; }
+.d-mobile .m-budg { grid-template-columns: 1fr; gap: 12px; }
+.d-mobile .m-bside { order: -1; }
+.d-mobile .m-bside > :not(:first-child) { display: none; }
+.d-mobile .m-bud { grid-template-columns: 1fr auto; grid-template-areas: "n s" "m m" "a a"; height: auto; padding: 12px 0; gap: 8px; }
+.d-mobile .m-bud .nm { grid-area: n; }
+.d-mobile .m-bud .m-meter { grid-area: m; }
+.d-mobile .m-bud .amt { grid-area: a; text-align: left; }
+.d-mobile .m-bud .st { grid-area: s; }
+
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 16px 72px; }
+  .toc { display: none; }
+  .bar-in { padding: 10px 16px; }
+  h1 { font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="brand"><span class="mark"></span>Spendly <small>Frontend plan</small></div>
+    <div class="controls">
+      <div class="seg" id="dev" role="group" aria-label="Preview device">
+        <button type="button" data-v="mobile" aria-pressed="false">Mobile</button>
+        <button type="button" data-v="tablet" aria-pressed="false">Tablet</button>
+        <button type="button" data-v="desktop" aria-pressed="true">Desktop</button>
+      </div>
+      <div class="seg" id="thm" role="group" aria-label="Theme">
+        <button type="button" data-v="light" aria-pressed="true">Light</button>
+        <button type="button" data-v="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <b>Contents</b>
+    <a href="#scope">Scope and boundary</a>
+    <a href="#journey">The journey</a>
+    <a href="#stack">Stack</a>
+    <a href="#design">Design system</a>
+    <a href="#screens">Screens</a>
+    <a class="sub" href="#s-welcome">First run</a>
+    <a class="sub" href="#s-parsing">Reading the file</a>
+    <a class="sub" href="#s-review">Review table</a>
+    <a class="sub" href="#s-confirm">Approve</a>
+    <a class="sub" href="#s-dashboard">Dashboard</a>
+    <a class="sub" href="#s-transactions">Transactions</a>
+    <a class="sub" href="#s-subscriptions">Subscriptions</a>
+    <a class="sub" href="#s-budgets">Budgets</a>
+    <a class="sub" href="#s-imports">Imports</a>
+    <a href="#components">Components</a>
+    <a href="#state">State and data</a>
+    <a href="#contract">Facade contract</a>
+    <a href="#quality">States, access, sizes</a>
+    <a href="#order">Build order</a>
+    <a href="#open">Open questions</a>
+  </nav>
+
+  <main>
+    <section id="top">
+      <h1>Spendly frontend plan</h1>
+      <p class="lede">What the presentation layer contains, how it looks in light and dark, and where it hands off to the in-browser backend. Covers layer 1 of the system diagram and the seam into layer 2.</p>
+      <div class="meta"><span><b>Status</b> Draft 0.1</span><span><b>Date</b> 24 Nov 2026</span><span><b>Scope</b> UI and presentation only</span><span><b>Previews</b> static mock-ups, 3 sizes × 2 themes, sample data in USD</span></div>
+    </section>
+
+    <section id="scope">
+      <div class="prose">
+        <h2>Scope and boundary</h2>
+        <p>The app runs entirely in the browser. The system diagram splits it into five layers. This plan covers the first one and treats the API Client / Facade as the wall between UI work and logic work, so the two can be built at the same time.</p>
+      </div>
+      <div class="layers">
+        <div class="layer mine">
+          <span class="tag">This plan</span>
+          <h3>1 · Presentation layer</h3>
+          <div class="boxes"><span>Pages / Views</span><span>UI Components</span><span>Zustand stores</span><span>Design tokens and themes</span><span>Charts</span></div>
+        </div>
+        <div class="seam"><b>API Client / Facade</b> + <b>DTO types</b>. The only things UI code imports from the other side.</div>
+        <div class="layer">
+          <span class="tag">Logic side</span>
+          <h3>2 to 5 · Everything behind the facade</h3>
+          <div class="boxes"><span>Provider factory</span><span>Local API provider</span><span>File import pipeline</span><span>Domain services</span><span>Repositories</span><span>Dexie / IndexedDB</span><span>Import and analytics workers</span></div>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="panel">
+          <h4>UI side owns</h4>
+          <ul>
+            <li>Every screen, route and layout</li>
+            <li>The component library and both themes</li>
+            <li>The editable review table: editing, selection, keyboard, undo</li>
+            <li>Charts and how numbers, dates and money are formatted</li>
+            <li>Loading, empty and error presentation</li>
+            <li>UI state: filters, theme, the in-progress review draft</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Logic side owns</h4>
+          <ul>
+            <li>Parsing PDF, Excel and CSV (PDF.js, SheetJS, PapaParse)</li>
+            <li>Normalization, Zod validation, duplicate detection</li>
+            <li>The transactional commit and all storage</li>
+            <li>Categorization, merchant cleanup, subscription detection</li>
+            <li>Analytics and search results</li>
+            <li>Web Workers</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">Working rule: no component imports Dexie, a parser, a worker or a domain service. If the UI needs something, it becomes a facade method. A mock provider registered in the same provider factory serves fixture data, so every screen below can be built and reviewed before the real services exist.</p>
+    </section>
+
+    <section id="journey">
+      <div class="prose">
+        <h2>The journey</h2>
+        <p>The product has two modes. Before approval it is a careful data-entry tool. After approval it is a dashboard.</p>
+      </div>
+      <div class="flow">
+        <a href="#s-welcome"><b>Import</b><span>Drop a PDF, Excel or CSV statement.</span></a>
+        <a href="#s-review"><b>Review</b><span>See the file as-is in a table. Fix what is wrong.</span></a>
+        <a href="#s-confirm"><b>Approve</b><span>Confirm the summary. Rows are saved.</span></a>
+        <a href="#s-dashboard"><b>Explore</b><span>Charts first, tables one click away.</span></a>
+      </div>
+      <div class="prose">
+        <h4>Three rules the UI holds to</h4>
+        <ul>
+          <li><b>The review table mirrors the file.</b> Same columns, same order, same text as the source. Cleaned-up merchant names and categories appear only after approval.</li>
+          <li><b>Nothing is saved before approval.</b> The review screen says so, and leaving it asks whether to keep or discard the draft.</li>
+          <li><b>After approval the app is read-first.</b> Every post-import screen opens on a summary. Editing lives in drawers and menus, never on the main surface.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="stack">
+      <div class="prose">
+        <h2>Stack</h2>
+        <p>React, TypeScript and Zustand come from the system diagram. The rest are recommendations for the UI side.</p>
+      </div>
+      <div class="tw">
+        <table class="t">
+          <thead><tr><th>Concern</th><th>Choice</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Build</td><td>Vite + React + TypeScript</td><td>Static output, no server. Workers and code splitting work out of the box.</td></tr>
+            <tr><td>Routing</td><td>React Router</td><td>Nine routes, client-side only. Lazy-load each page.</td></tr>
+            <tr><td>UI state</td><td>Zustand</td><td>From the diagram. Small stores per concern, described under State and data.</td></tr>
+            <tr><td>Styling</td><td>Tailwind CSS with CSS-variable tokens</td><td>Tokens switch per theme in one place. Utilities reference tokens, never raw colors.</td></tr>
+            <tr><td>Primitives</td><td>Radix UI (shadcn/ui as the starting copy)</td><td>Accessible dialog, select, popover, tabs and tooltip. We own the styling.</td></tr>
+            <tr><td>Review table</td><td>TanStack Table + TanStack Virtual</td><td>Headless, so each cell is ours to render and edit. Virtual rows keep a 5,000-row statement smooth.</td></tr>
+            <tr><td>Charts</td><td>Recharts</td><td>SVG and composable. Colors read from the same tokens as the rest of the UI.</td></tr>
+            <tr><td>Icons</td><td>Lucide</td><td>One consistent outline set, tree-shaken.</td></tr>
+            <tr><td>Formatting</td><td><code>Intl.NumberFormat</code>, <code>Intl.DateTimeFormat</code></td><td>Money and dates follow locale and currency without a library.</td></tr>
+            <tr><td>Tests</td><td>Vitest, Testing Library, Playwright</td><td>Unit tests for table behaviour. One end-to-end run from import to dashboard against the mock provider.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre><code>src/
+  app/            <span class="cm">router, providers, app shell</span>
+  pages/          <span class="cm">one folder per route: import, dashboard, transactions, ...</span>
+  components/     <span class="cm">ui/ (primitives), table/, charts/, feedback/</span>
+  stores/         <span class="cm">Zustand: ui, filters, importDraft</span>
+  hooks/          <span class="cm">data hooks that wrap facade calls</span>
+  styles/         <span class="cm">tokens.css, themes, tailwind entry</span>
+  lib/            <span class="cm">format.ts (money, dates), keyboard helpers</span>
+  api/            <span class="cm">shared with the logic side: facade, DTO types, mock provider + fixtures</span></code></pre>
+    </section>
+
+    <section id="design">
+      <div class="prose">
+        <h2>Design system</h2>
+        <p>Quiet neutral surfaces and one blue accent, so the charts carry the color. Both themes are designed, with their own values for every token. Dark is not an inversion of light.</p>
+      </div>
+      <div class="swatch-pair" id="swatches"></div>
+      <div class="cols">
+        <div class="panel">
+          <h4>Type</h4>
+          <ul>
+            <li><b>Space Grotesk</b> for page titles and the wordmark</li>
+            <li><b>Inter</b> for everything else, 13px base in dense screens</li>
+            <li><b>JetBrains Mono</b> for raw file content in the review table, so source text is visibly source text</li>
+            <li>Tabular numerals wherever amounts line up in a column</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Shape and space</h4>
+          <ul>
+            <li>4px spacing grid. 16px between cards, 24px page gutter</li>
+            <li>Radius 6px on controls, 10px on cards, 12px on dialogs</li>
+            <li>Table rows 34px. Controls 32px</li>
+            <li>Borders separate surfaces. Shadows only on things that float</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Color rules for data</h4>
+          <ul>
+            <li>Each category keeps one color everywhere: charts, chips, budgets</li>
+            <li>Series colors are assigned in a fixed order and never recycled. Extra categories fold into Other</li>
+            <li>Green, amber and red are reserved for status and always come with an icon or label</li>
+            <li>Labels and values use text tokens. Only marks wear series colors</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>How theming works</h4>
+          <ul>
+            <li>Tokens are CSS variables under <code>[data-theme]</code> on <code>&lt;html&gt;</code></li>
+            <li>Default follows the system. A manual choice is saved in <code>localStorage</code></li>
+            <li>A small inline script sets the theme before first paint, so there is no flash</li>
+            <li>Components use semantic tokens only. A raw hex value in a component fails lint</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="screens">
+      <div class="prose">
+        <h2>Screens</h2>
+        <p>Nine screens, each drawn for phone, tablet and desktop in both themes. The Mobile / Tablet / Desktop and Light / Dark switches in the top bar stay in view while you scroll, and every preview below updates in place. The previews are static pictures of the intended layout with sample data. Phone previews show the full length of the page where a screen scrolls.</p>
+      </div>
+      <div class="tw">
+        <table class="t">
+          <thead><tr><th>Screen</th><th>Route</th><th>Job</th><th>Phase</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#s-welcome">First run</a></td><td><code>/</code> with no data</td><td>Get the first file in</td><td>1</td></tr>
+            <tr><td><a href="#s-parsing">Reading the file</a></td><td><code>/import/:draftId</code></td><td>Show pipeline progress</td><td>1</td></tr>
+            <tr><td><a href="#s-review">Review table</a></td><td><code>/import/:draftId/review</code></td><td>Check and edit the rows as-is</td><td>1</td></tr>
+            <tr><td><a href="#s-confirm">Approve</a></td><td>dialog on review</td><td>Confirm and commit</td><td>1</td></tr>
+            <tr><td><a href="#s-dashboard">Dashboard</a></td><td><code>/dashboard</code></td><td>Where the money went</td><td>2</td></tr>
+            <tr><td><a href="#s-transactions">Transactions</a></td><td><code>/transactions</code></td><td>Find and recategorize</td><td>3</td></tr>
+            <tr><td><a href="#s-subscriptions">Subscriptions</a></td><td><code>/subscriptions</code></td><td>Recurring charges</td><td>3</td></tr>
+            <tr><td><a href="#s-budgets">Budgets</a></td><td><code>/budgets</code></td><td>Spending against limits</td><td>3</td></tr>
+            <tr><td><a href="#s-imports">Imports</a></td><td><code>/imports</code></td><td>History, drafts, undo, data controls</td><td>3</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="screen" id="s-welcome">
+        <div class="screen-head"><h3>First run</h3><span class="route">/ (no data yet)</span><span class="phase">Phase 1</span></div>
+        <p class="prose">With an empty database there is nothing to chart, so the app opens on the one action that matters. The whole window is a drop target.</p>
+        <div class="pair" data-screen="welcome"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Drop zone with a file picker fallback</li><li>Accepted formats</li><li>The three steps ahead, so review is expected</li><li>A note that data stays in this browser</li></ul></div>
+          <div><h4>States</h4><ul><li>Drag over: zone highlights</li><li>Wrong type: inline message naming the accepted formats</li><li>Several files: queued, reviewed one at a time</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>imports.start(file)</code></li><li>A cheap "is there any data" check to choose between this and the dashboard</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-parsing">
+        <div class="screen-head"><h3>Reading the file</h3><span class="route">/import/:draftId</span><span class="phase">Phase 1</span></div>
+        <p class="prose">Parsing runs in a worker and can take a few seconds for a PDF. The screen names each pipeline stage as it finishes, then moves to review on its own.</p>
+        <div class="pair" data-screen="parsing"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>File name, size, detected format</li><li>Stages from the pipeline: read, detect, parse, validate, check duplicates</li><li>Row count as soon as it is known</li><li>Cancel</li></ul></div>
+          <div><h4>States</h4><ul><li>Failed stage: what went wrong and a retry</li><li>No table found in a PDF: say so, suggest CSV or Excel export</li><li>Password-protected PDF: ask for the password</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li>Progress events with stage, percent and row count</li><li>Typed errors the UI can map to messages</li><li><code>imports.discard(draftId)</code> for cancel</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-review">
+        <div class="screen-head"><h3>Review table</h3><span class="route">/import/:draftId/review</span><span class="phase">Phase 1</span></div>
+        <p class="prose">The centre of the import flow and the most involved component in the app. The table shows the file's own columns and text. Each column header carries a mapping to a Spendly field. Problems are marked in place and can be filtered to. On tablets the grid scrolls sideways with a status icon pinned beside the row number. On phones each row becomes a card that keeps the file's column names.</p>
+        <div class="pair" data-screen="review"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Source columns in file order, raw text in monospace</li><li>Per-column mapping: Date, Description, Amount out, Amount in, Reference, Ignore</li><li>Tabs to filter: all, errors, duplicates, edited</li><li>Row checkboxes decide what gets imported. Duplicates start unchecked</li><li>A fixed footer with the count and the approve button</li></ul></div>
+          <div><h4>Editing</h4><ul><li>Click or Enter to edit a cell. Esc cancels, Tab moves on</li><li>Arrow keys move between cells</li><li>Paste a block of cells from a spreadsheet</li><li>Undo and redo for edits, deletes and mapping changes</li><li>Add row, delete row, bulk select</li></ul></div>
+          <div><h4>Marks</h4><ul><li>Error cell: red outline, reason on hover and in a status column</li><li>Edited cell: blue corner</li><li>Duplicate row: dimmed and unchecked. Hover shows where it was seen before</li><li>Ignored column: dimmed</li><li>Approve stays disabled while selected rows have errors</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>imports.getDraft</code>: columns, rows, suggested mapping, issues per cell</li><li>Re-validation of changed rows, fast enough to run after each edit</li><li>Duplicate matches with a human-readable source</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-confirm">
+        <div class="screen-head"><h3>Approve</h3><span class="route">dialog on /import/:draftId/review</span><span class="phase">Phase 1</span></div>
+        <p class="prose">One last summary before the commit. It states exactly what will be written and to which account. On success the dialog becomes a short confirmation with a button to the dashboard. On phones it is a bottom sheet.</p>
+        <div class="pair" data-screen="confirm"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Row count, date range, totals in and out</li><li>Account picker, with "new account" inline</li><li>What is being skipped and why</li><li>Where to undo it later</li></ul></div>
+          <div><h4>States</h4><ul><li>Committing: button shows progress, dialog cannot be dismissed</li><li>Success: "243 transactions imported", go to dashboard</li><li>Failure: nothing was saved, draft is intact, retry</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>imports.commit(draftId, { accountId })</code>, all-or-nothing</li><li><code>accounts.list()</code> and <code>accounts.create()</code></li><li>A result with counts for the success message</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-dashboard">
+        <div class="screen-head"><h3>Dashboard</h3><span class="route">/dashboard</span><span class="phase">Phase 2</span></div>
+        <p class="prose">The home screen once data exists. It answers, in order: how much went out, how that compares, what it went on, and what is coming next. Every card links to the filtered detail behind it.</p>
+        <div class="pair" data-screen="dashboard"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>One filter row: period and account, applied to every card</li><li>Four headline figures with change against the previous period</li><li>Spending over time, monthly columns</li><li>Spending by category, sorted bars</li><li>Top merchants, upcoming charges, recent transactions</li></ul></div>
+          <div><h4>Chart behaviour</h4><ul><li>Hover or focus a mark for an exact-value tooltip</li><li>Click a column or category to open Transactions filtered to it</li><li>Every chart has a "view as table" toggle</li><li>One y-axis per chart, starting at zero</li></ul></div>
+          <div><h4>States</h4><ul><li>Loading: skeleton cards in the final layout</li><li>Period with no data: a plain message per card, filters stay usable</li><li>Analytics still computing: figures appear card by card</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>analytics.summary</code>, <code>spendOverTime</code>, <code>byCategory</code>, <code>topMerchants</code></li><li><code>subscriptions.upcoming</code></li><li>Results already aggregated. The UI does no arithmetic on transactions</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-transactions">
+        <div class="screen-head"><h3>Transactions</h3><span class="route">/transactions</span><span class="phase">Phase 3</span></div>
+        <p class="prose">The full ledger with cleaned-up merchant names and categories. Read-only until a row is opened. The drawer shows the original file text next to the cleaned version, so nothing from the source is lost. The drawer sits beside the table on desktop, slides over it on tablets, and opens as a full-height sheet on phones.</p>
+        <div class="pair" data-screen="transactions"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Search across merchant, note and amount</li><li>Filters for period, account, category and direction, kept in the URL</li><li>Totals for the current filter</li><li>Detail drawer: category, note, source row, a rule toggle</li></ul></div>
+          <div><h4>States</h4><ul><li>No results: show the active filters and a clear-all</li><li>Uncategorized rows get a neutral chip and a filter of their own</li><li>Long lists page or virtualize, depending on what the facade returns</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>transactions.query(filter, page)</code> with totals</li><li><code>transactions.update</code> for category and note</li><li><code>rules.create</code> for "always file this merchant under"</li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-subscriptions">
+        <div class="screen-head"><h3>Subscriptions</h3><span class="route">/subscriptions</span><span class="phase">Phase 3</span></div>
+        <p class="prose">Recurring charges found by subscription detection. Newly detected ones wait for a yes or no before they count toward the totals.</p>
+        <div class="pair" data-screen="subscriptions"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Monthly and yearly cost, next charge</li><li>A confirmation banner for each new detection</li><li>List with cadence, last and next charge, yearly cost</li></ul></div>
+          <div><h4>States</h4><ul><li>None found yet: explain that two or more statements are needed</li><li>Price changed since last charge: flagged on the row</li><li>Missed expected charge: marked as possibly cancelled</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>subscriptions.list()</code> with status and confidence</li><li><code>subscriptions.confirm</code> and <code>dismiss</code></li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-budgets">
+        <div class="screen-head"><h3>Budgets</h3><span class="route">/budgets</span><span class="phase">Phase 3</span></div>
+        <p class="prose">A monthly limit per category against what was spent. Status is written out as well as colored, so it reads without relying on color.</p>
+        <div class="pair" data-screen="budgets"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>Month picker</li><li>Total budgeted, spent and left</li><li>One meter per category with a status label</li><li>Edit a limit inline. Add a budget for any category</li></ul></div>
+          <div><h4>States</h4><ul><li>No budgets: suggest limits from the last three months of spending</li><li>Under 85%: on track. 85% to 100%: near limit. Above: over, with the amount</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>budgets.list(month)</code> with spent amounts included</li><li><code>budgets.upsert</code> and <code>remove</code></li></ul></div>
+        </div>
+      </div>
+
+      <div class="screen" id="s-imports">
+        <div class="screen-head"><h3>Imports</h3><span class="route">/imports</span><span class="phase">Phase 3</span></div>
+        <p class="prose">Every file that has been brought in, plus unfinished drafts. This is also where the user controls their data, since there is no server holding a copy.</p>
+        <div class="pair" data-screen="imports"></div>
+        <div class="spec">
+          <div><h4>On screen</h4><ul><li>File, date imported, rows kept, period covered, account</li><li>Resume for drafts. Undo for completed imports</li><li>Export a backup, restore one, delete everything</li></ul></div>
+          <div><h4>States</h4><ul><li>Undo asks for confirmation and names the row count</li><li>Delete everything needs the word typed out</li><li>Storage nearly full: warning with the export action</li></ul></div>
+          <div><h4>Needs from the facade</h4><ul><li><code>imports.list()</code> and <code>imports.undo(id)</code></li><li><code>data.export()</code>, <code>data.restore(file)</code>, <code>data.clear()</code></li><li>Storage usage estimate</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="components">
+      <div class="prose">
+        <h2>Components</h2>
+        <p>Built once, in both themes, before the pages that use them. Primitives come from Radix. The ones below are ours.</p>
+      </div>
+      <div class="tw">
+        <table class="t">
+          <thead><tr><th>Component</th><th>Used on</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>AppShell</td><td>All</td><td>Sidebar, top bar, theme switch. Sidebar collapses to icons under 1024px, to a bottom bar on phones.</td></tr>
+            <tr><td>FileDropzone</td><td>First run, shell</td><td>Window-wide drag target plus a compact button variant in the sidebar.</td></tr>
+            <tr><td>PipelineProgress</td><td>Reading the file</td><td>Stage list driven by progress events.</td></tr>
+            <tr><td>DataGrid</td><td>Review</td><td>Virtualized, editable, keyboard-driven. Cell renderers for text, date and amount. The largest single piece of work.</td></tr>
+            <tr><td>ColumnMapper</td><td>Review</td><td>The select inside each column header.</td></tr>
+            <tr><td>IssueBadge, IssueTabs</td><td>Review</td><td>Error, duplicate and edited marks and their filters.</td></tr>
+            <tr><td>DataTable</td><td>Transactions, Subscriptions, Imports</td><td>Read-only sibling of DataGrid: sorting, row click, pagination.</td></tr>
+            <tr><td>StatTile</td><td>Dashboard, Subscriptions, Budgets</td><td>Label, value, change against a named period.</td></tr>
+            <tr><td>ChartCard</td><td>Dashboard</td><td>Title, legend slot, table-view toggle, loading and empty states around any chart.</td></tr>
+            <tr><td>ColumnChart, CategoryBars, Meter</td><td>Dashboard, Budgets</td><td>Thin wrappers that apply tokens, tooltips and number formats.</td></tr>
+            <tr><td>CategoryChip, MerchantAvatar</td><td>Everywhere after import</td><td>Category color comes from one lookup, shared with the charts.</td></tr>
+            <tr><td>FilterBar</td><td>Dashboard, Transactions</td><td>Period presets, account, category. Reads and writes the filters store and the URL.</td></tr>
+            <tr><td>Drawer, ConfirmDialog, Toast</td><td>Several</td><td>Styled Radix primitives.</td></tr>
+            <tr><td>EmptyState, ErrorState, Skeleton</td><td>All</td><td>One look for each across the app.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="state">
+      <div class="prose">
+        <h2>State and data</h2>
+        <p>Zustand holds what the UI itself owns. Anything that lives in the database is fetched through the facade and not copied into a store.</p>
+      </div>
+      <div class="tw">
+        <table class="t">
+          <thead><tr><th>Store</th><th>Holds</th><th>Persisted</th></tr></thead>
+          <tbody>
+            <tr><td><code>useUiStore</code></td><td>Theme choice, sidebar collapsed, open drawer</td><td><code>localStorage</code></td></tr>
+            <tr><td><code>useFiltersStore</code></td><td>Period, account, category. Shared by Dashboard and Transactions</td><td>URL query string</td></tr>
+            <tr><td><code>useImportDraftStore</code></td><td>Rows as edited, column mapping, selection, issues, undo stack</td><td>Depends on an open question below</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="prose">
+        <p>Pages read data through small hooks such as <code>useSpendSummary(range)</code> or <code>useTransactions(filter)</code>. Each hook calls the facade and returns <code>{ data, status, error }</code>. Pages never call the facade directly, which keeps loading and error handling in one place and makes the mock-to-real swap invisible to components.</p>
+        <p>After a commit, an undo or an edit, the hooks that depend on the changed data refetch. A simple version counter per entity in the facade is enough for that. If caching needs grow, TanStack Query can replace the hooks' internals without touching pages.</p>
+      </div>
+    </section>
+
+    <section id="contract">
+      <div class="prose">
+        <h2>Facade contract</h2>
+        <p>A first sketch of what the screens need, written from the UI side. Names and shapes are for the two of you to settle. What matters is that it is agreed early and typed, because it is the only shared surface.</p>
+      </div>
+      <pre><code>interface SpendlyApi {
+  imports: {
+    start(file: File): Promise&lt;{ draftId: string }&gt;
+    onProgress(draftId: string, cb: (p: ImportProgress) =&gt; void): Unsubscribe
+    getDraft(draftId: string): Promise&lt;ImportDraft&gt;        <span class="cm">// source columns, rows, suggested mapping, issues</span>
+    validate(draftId: string, rows: DraftRow[]): Promise&lt;RowIssue[]&gt;
+    commit(draftId: string, opts: { accountId: string; rows: DraftRow[] }): Promise&lt;ImportResult&gt;
+    discard(draftId: string): Promise&lt;void&gt;
+    list(): Promise&lt;ImportSummary[]&gt;
+    undo(importId: string): Promise&lt;void&gt;
+  }
+  transactions: {
+    query(filter: TxFilter, page: PageRequest): Promise&lt;Page&lt;Transaction&gt; &amp; { totals: Totals }&gt;
+    update(id: string, patch: { categoryId?: string; note?: string }): Promise&lt;Transaction&gt;
+  }
+  analytics: {
+    summary(range: DateRange, accountId?: string): Promise&lt;Summary&gt;       <span class="cm">// spent, income, net, each with previous period</span>
+    spendOverTime(range: DateRange, bucket: 'day' | 'month'): Promise&lt;SeriesPoint[]&gt;
+    byCategory(range: DateRange): Promise&lt;CategoryTotal[]&gt;
+    topMerchants(range: DateRange, limit: number): Promise&lt;MerchantTotal[]&gt;
+  }
+  subscriptions: { list(): Promise&lt;Subscription[]&gt;; upcoming(days: number): Promise&lt;UpcomingCharge[]&gt;
+                   confirm(id: string): Promise&lt;void&gt;; dismiss(id: string): Promise&lt;void&gt; }
+  budgets:       { list(month: string): Promise&lt;BudgetStatus[]&gt;; upsert(b: BudgetInput): Promise&lt;void&gt;; remove(id: string): Promise&lt;void&gt; }
+  categories:    { list(): Promise&lt;Category[]&gt; }
+  accounts:      { list(): Promise&lt;Account[]&gt;; create(a: AccountInput): Promise&lt;Account&gt; }
+  rules:         { create(r: RuleInput): Promise&lt;void&gt; }
+  data:          { export(): Promise&lt;Blob&gt;; restore(file: File): Promise&lt;void&gt;; clear(): Promise&lt;void&gt;; usage(): Promise&lt;StorageUsage&gt; }
+}</code></pre>
+      <div class="prose">
+        <ul>
+          <li><b>Errors are typed.</b> A discriminated union such as <code>{ kind: 'pdf-no-table' }</code> lets the UI write the message. Strings from the logic side are never shown to users.</li>
+          <li><b>Money is integer minor units plus a currency code.</b> The UI formats it. No floats cross the facade.</li>
+          <li><b>Dates are ISO strings.</b> In the draft, the raw cell text travels alongside the parsed value, because the review table shows the raw text.</li>
+          <li><b>The mock provider implements the same interface</b> with fixtures and artificial delay, and can be told to fail a call so error states can be built.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="quality">
+      <div class="prose">
+        <h2>States, access, sizes</h2>
+      </div>
+      <div class="cols">
+        <div class="panel">
+          <h4>Every data view has four states</h4>
+          <ul>
+            <li><b>Loading:</b> skeleton in the final layout, no spinners on whole pages</li>
+            <li><b>Empty:</b> says what will appear and how to get it there</li>
+            <li><b>Error:</b> what failed, whether data is safe, one action</li>
+            <li><b>Ready</b></li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Accessibility</h4>
+          <ul>
+            <li>Text contrast 4.5:1 in both themes. Chart marks 3:1 or directly labeled</li>
+            <li>Review grid follows the ARIA grid pattern with full keyboard use</li>
+            <li>Status is never color alone</li>
+            <li>Charts have a table view and a text summary</li>
+            <li>Motion respects <code>prefers-reduced-motion</code></li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Screen sizes</h4>
+          <ul>
+            <li><b>1200px and up:</b> full sidebar, the Desktop previews</li>
+            <li><b>768 to 1199px:</b> icon sidebar, dashboard cards in two columns, drawer over the table, review grid scrolls sideways</li>
+            <li><b>Under 768px:</b> bottom navigation, single column, tables become lists, review becomes row cards, dialogs become bottom sheets</li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h4>Motion</h4>
+          <ul>
+            <li>150 to 200ms for hovers, drawers and dialogs</li>
+            <li>Chart marks grow from the baseline once on first load, not on every filter change</li>
+            <li>Number changes swap without counting animations</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="order">
+      <div class="prose">
+        <h2>Build order</h2>
+        <p>Each phase ends with something that can be clicked through against the mock provider.</p>
+      </div>
+      <div class="tw">
+        <table class="t">
+          <thead><tr><th>Phase</th><th>Delivers</th><th>Done when</th></tr></thead>
+          <tbody>
+            <tr><td>0 · Foundation</td><td>Vite app, tokens, both themes, AppShell, routes, primitives, mock provider with fixtures, facade types agreed</td><td>Empty pages navigate in light and dark</td></tr>
+            <tr><td>1 · Import and review</td><td>First run, progress, DataGrid with editing and mapping, issue filters, approve dialog</td><td>A fixture file goes from drop to "imported" by keyboard alone</td></tr>
+            <tr><td>2 · Dashboard</td><td>FilterBar, StatTile, ChartCard, both charts, three list cards, all four states</td><td>Changing the period updates every card</td></tr>
+            <tr><td>3 · Detail screens</td><td>Transactions with drawer, Subscriptions, Budgets, Imports</td><td>Dashboard cards deep-link into filtered Transactions</td></tr>
+            <tr><td>4 · Integration and polish</td><td>Swap mock for the local provider, real files, responsive pass, accessibility audit, performance on a large statement</td><td>A real PDF, Excel and CSV each complete the journey</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="open">
+      <div class="prose">
+        <h2>Open questions</h2>
+        <p>Decisions that change the UI. Each has an assumption the previews were drawn with.</p>
+        <ul>
+          <li><b>Where do draft edits live?</b> Assumed: in the UI's draft store for instant editing and undo, with changed rows sent to <code>imports.validate</code>. The alternative is the logic side holding the draft and the UI sending patches.</li>
+          <li><b>Can a review be resumed after closing the tab?</b> Assumed yes. The Imports screen shows a draft row. This needs the draft persisted somewhere.</li>
+          <li><b>How much of column mapping is automatic?</b> Assumed: the pipeline suggests a mapping and the user can change it per column.</li>
+          <li><b>What does "as-is" mean for a PDF?</b> Assumed: the extracted table only. Showing the PDF page beside the table would help checking and could come later.</li>
+          <li><b>Currency.</b> Previews use USD. One currency for the whole app, or one per account?</li>
+          <li><b>Are Budgets and Rules in the first release?</b> They appear in the storage layer of the diagram, so they have screens here, in phase 3.</li>
+          <li><b>How far should phone support go?</b> Assumed: the dashboard reads well on a phone, importing is designed for a laptop.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ---------- Preview builders. Each returns the markup of one 1200 x 720 app screen. ---------- */
+const P = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  check: '<path d="M5 12l5 5L20 7"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  down: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>'
+};
+P.more = '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>';
+P.cols = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>';
+const ic = (n, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const sel = (t) => `<span class="m-sel">${t}${ic('chev', 14)}</span>`;
+const cb = (on) => `<span class="m-cb${on ? ' on' : ''}">${on ? ic('check', 10) : ''}</span>`;
+const av = (n, lg) => `<span class="m-av${lg ? ' lg' : ''}">${n[0]}</span>`;
+const CAT = { Housing: 's1', Groceries: 's2', Transport: 's3', Dining: 's4', Shopping: 's5', Subscriptions: 's6' };
+const dot = (c) => `<span class="m-dot" style="background:${CAT[c] ? `var(--${CAT[c]})` : 'var(--line-strong)'}"></span>`;
+const catChip = (c) => `<span class="m-chip">${dot(c)}${c}</span>`;
+
+/* m = theme ('light' | 'dark'), d = device ('desktop' | 'tablet' | 'mobile') */
+function shell(m, d, active, title, body, o = {}) {
+  const nav = [['dashboard', 'grid', 'Dashboard'], ['transactions', 'list', 'Transactions'], ['subscriptions', 'repeat', 'Subscriptions'], ['budgets', 'target', 'Budgets'], ['imports', 'history', 'Imports']];
+  const right = d === 'mobile' ? (o.mright ?? `<span class="m-ibtn pri">${ic('upload')}</span>`) : (o.right || '');
+  return `<div class="m-app">
+    <aside class="m-side">
+      <div class="m-logo"><span class="mark"></span><em>Spendly</em></div>
+      <div class="m-nav${o.empty ? ' off' : ''}">${nav.map(([k, i, l]) => `<span class="${k === active ? 'on' : ''}">${ic(i, d === 'mobile' ? 20 : 16)}<em>${l}</em></span>`).join('')}</div>
+      <div class="m-side-foot"><span class="m-btn pri">${ic('upload')}<em>Import file</em></span><span class="m-local">${ic('lock', 12)}Stored only in this browser</span></div>
+    </aside>
+    <div class="m-main">
+      <div class="m-top"><h1>${title}</h1><div class="m-row">${right}<span class="m-ibtn">${ic(m === 'dark' ? 'sun' : 'moon')}</span></div></div>
+      <div class="m-body">${body}</div>
+    </div>${o.overlay || ''}
+  </div>`;
+}
+
+const SCREENS = {};
+
+SCREENS.welcome = (m, d) => shell(m, d, '', 'Welcome', `
+  <div class="m-center">
+    <div class="m-drop">
+      <span class="m-drop-ic">${ic('upload', 22)}</span>
+      <h2>${d === 'mobile' ? 'Choose a statement to get started' : 'Drop a statement to get started'}</h2>
+      <p>PDF, Excel or CSV from your bank or card. You check every row before anything is saved.</p>
+      <span class="m-btn pri">Choose a file</span>
+      <div class="m-row" style="margin-top:8px"><span class="m-chip">.pdf</span><span class="m-chip">.xlsx</span><span class="m-chip">.xls</span><span class="m-chip">.csv</span></div>
+    </div>
+    <div class="m-steps3">
+      <div><i>1</i><b>Import a file</b>Read on this device. Nothing is uploaded.</div>
+      <div><i>2</i><b>Review the rows</b>See the file as-is and fix anything off.</div>
+      <div><i>3</i><b>See your spending</b>Charts by month, category and merchant.</div>
+    </div>
+  </div>`, { empty: true, mright: '' });
+
+SCREENS.parsing = (m, d) => {
+  const st = (s, label, det) => `<div><span class="m-st ${s}">${s === 'done' ? ic('check', 11) : ''}</span><span${s === 'wait' ? ' class="m-sub" style="font-size:13px"' : ''}>${label}</span><span class="m-sub">${det}</span></div>`;
+  const sk = (w) => `<td><div class="m-skel" style="width:${w}%"></div></td>`;
+  return shell(m, d, 'imports', 'Importing', `
+  <div class="m-card m-narrow" style="margin-top:8px;padding:18px 20px">
+    <div class="m-row sb">
+      <div class="m-row" style="gap:12px;min-width:0"><span class="m-drop-ic" style="width:38px;height:38px;border-radius:10px;flex:none">${ic('file', 20)}</span><div style="min-width:0"><b>statement-oct-2026.pdf</b><div class="m-sub">1.2 MB · 6 pages${d === 'mobile' ? '' : ' · bank statement'}</div></div></div>
+      <span class="m-btn ghost">Cancel</span>
+    </div>
+    <div class="m-pipe" style="margin-top:14px;border-top:1px solid var(--line)">
+      ${st('done', 'Read the file', '6 pages')}
+      ${st('done', 'Detect the format', 'PDF with tables')}
+      ${st('done', 'Extract rows', '248 rows, 6 columns')}
+      ${st('run', 'Validate dates and amounts', '154 of 248')}
+      ${st('wait', 'Check for duplicates', 'Waiting')}
+    </div>
+    <div class="m-prog" style="margin-top:14px"><i style="width:62%"></i></div>
+  </div>
+  <div class="m-card m-narrow" style="padding:6px 6px 0">
+    <table class="m-table"><tbody>
+      ${[[38, 72, 30, 44], [36, 58, 26, 40], [40, 66, 34, 46], [34, 80, 28, 42], [38, 52, 30, 44]].map(r => `<tr>${r.map(sk).join('')}</tr>`).join('')}
+    </tbody></table>
+  </div>
+  <div class="m-sub" style="text-align:center">The review table opens as soon as checks finish.</div>`, { mright: '' });
+};
+
+function reviewBody(fixed, d) {
+  const rows = [
+    [1, '10/01/2026', 'NETFLIX.COM 866-579-7172 CA', '', '15.49', '', '4,212.07'],
+    [2, '10/01/2026', 'ACH DEPOSIT ACME CORP PAYROLL', 'ACH 88213', '', '2,920.00', '7,132.07'],
+    [3, '10/02/2026', 'POS 4421 WHOLEFDS MKT #10234', '', '86.12', '', '7,045.95'],
+    [4, '10/02/2026', 'RENT PAYMENT - MAPLE ST APTS', 'CHK 1042', '1,450.00', '', '5,595.95'],
+    [5, '10/03/2026', 'UBER *TRIP HELP.UBER.COM', '', '18.40', '', '5,577.55'],
+    [6, '10/03/2026', 'AMZN MKTP US*2K4T19 SEATTLE', '', '42.99', '', '5,534.56', 'dup'],
+    [7, fixed ? '10/04/2026' : '10/32/2026', 'SPOTIFY USA', '', '11.99', '', '5,522.57', fixed ? 'fixed' : 'err'],
+    [8, '10/04/2026', 'SHELL OIL 57442 AUSTIN TX', '', '38.20', '', '5,484.37'],
+    [9, '10/05/2026', "TRADER JOE'S #552", '', '47.63', '', '5,436.74', fixed ? 'fixed2' : 'editing'],
+    [10, '10/05/2026', 'ATM WITHDRAWAL 0921', 'ATM 0921', '60.00', '', '5,376.74'],
+    [11, '10/06/2026', 'VENMO PAYMENT 1029384756', '', '25.00', '', '5,351.74', 'edited']
+  ];
+  const errs = fixed ? 0 : 1, edited = fixed ? 4 : 2;
+  const E = '<span class="m-chip info">Edited</span>';
+  const chip = (f) => ({ dup: `<span class="m-chip">${ic('copy', 12)}Duplicate</span>`, err: `<span class="m-chip crit">${ic('alert', 12)}Not a real date</span>`, edited: E, fixed: E, fixed2: E }[f] || '');
+  const tabs = `<span class="m-seg"><span class="on">All <em>248</em></span><span>Errors <em>${errs}</em></span><span>Duplicates <em>5</em></span><span>Edited <em>${edited}</em></span></span>`;
+
+  if (d === 'mobile') {
+    const card = (r) => {
+      const f = r[7] || '', out = r[4];
+      return `<div class="m-rc${f === 'dup' ? ' dup' : ''}">
+        <div class="m-row sb"><span class="m-row">${cb(f !== 'dup')}<span class="m-sub">Row ${r[0]}</span></span>${chip(f)}</div>
+        <div><label>Narration → Description</label><div class="v${f === 'editing' ? ' edit' : ''}">${r[2]}</div></div>
+        <div class="f"><div><label>Date → Date</label><div class="v${f === 'err' ? ' err' : ''}">${r[1]}</div></div><div><label>${out ? 'Withdrawal → Amount out' : 'Deposit → Amount in'}</label><div class="v">${out || r[5]}</div></div></div>
+      </div>`;
+    };
+    return `${tabs}
+    <div class="m-row"><span class="m-input" style="flex:1">${ic('search', 14)}Find in rows</span><span class="m-btn">${ic('cols', 14)}Columns</span></div>
+    <div class="m-rcs">${rows.slice(5, 9).map(card).join('')}</div>
+    <div class="m-foot"><div><b>243 of 248 selected</b><div class="m-sub"${errs ? ' style="color:var(--crit-ink)"' : ''}>${errs ? 'Fix 1 error to continue' : 'No errors · 5 duplicates left out'}</div></div><span class="m-row"><span class="m-ibtn">${ic('more')}</span><span class="m-btn pri${errs ? ' dis' : ''}">Approve 243 rows</span></span></div>`;
+  }
+
+  const t = d === 'tablet';
+  const D = '<span class="m-dot" style="background:var(--accent)"></span>';
+  const sIcon = (f) => ({ dup: `<span style="color:var(--muted)">${ic('copy', 14)}</span>`, err: `<span style="color:var(--crit-ink)">${ic('alert', 14)}</span>`, edited: D, fixed: D, fixed2: D }[f] || '');
+  const head = [['Date', 'Date'], ['Narration', 'Description'], ['Chq / Ref No.', 'Reference'], ['Withdrawal', 'Amount out'], ['Deposit', 'Amount in'], ['Closing Balance', null]];
+  const th = ([s, mp], i) => `<th${i > 2 ? ' class="num"' : ''}><div class="src">${s}</div><span class="map${mp ? '' : ' ign'}">${mp || 'Ignore'}${ic('chev', 11)}</span></th>`;
+  const tr = (r) => {
+    const f = r[7] || '';
+    return `<tr class="${f === 'dup' ? 'dup' : ''}">
+      <td class="ui">${cb(f !== 'dup')}</td><td class="rn">${r[0]}</td>${t ? `<td class="si">${sIcon(f)}</td>` : ''}
+      <td class="${f === 'err' ? 'err' : f === 'fixed' ? 'ed' : ''}">${r[1]}</td>
+      <td class="${f === 'editing' ? 'edit' : f === 'edited' || f === 'fixed2' ? 'ed' : ''}">${r[2]}</td>
+      <td>${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td><td class="num ign">${r[6]}</td>${t ? '' : `<td class="ui">${chip(f)}</td>`}</tr>`;
+  };
+  const cols = t ? [34, 38, 34, 98, 160, 100, 96, 96, 122] : [34, 38, 96, 0, 112, 96, 96, 122, 132];
+  return `
+  <div class="m-row sb">
+    ${tabs}
+    <div class="m-row"><span class="m-input" style="width:${t ? 140 : 190}px">${ic('search', 14)}Find in rows</span><span class="m-btn">${ic('undo', 14)}Undo</span><span class="m-btn">${ic('plus', 14)}Add row</span></div>
+  </div>
+  <div class="m-card" style="padding:0;overflow:hidden;flex:1;min-height:0;position:relative">
+    <table class="m-table m-rv"${t ? ' style="width:778px"' : ''}>
+      <colgroup>${cols.map(w => `<col${w ? ` style="width:${w}px"` : ''}>`).join('')}</colgroup>
+      <thead><tr><th>${cb(true)}</th><th></th>${t ? '<th></th>' : ''}${head.map(th).join('')}${t ? '' : '<th><div class="src" style="font-family:var(--font-ui);color:var(--muted)">Status</div></th>'}</tr></thead>
+      <tbody>${rows.map(tr).join('')}</tbody>
+    </table>${t ? '<div class="m-fade"></div>' : ''}
+  </div>
+  <div class="m-foot">
+    <div class="m-row" style="gap:14px"><b>243 of 248 rows selected</b>${t ? '' : '<span class="m-sub">5 duplicates left out</span>'}${errs ? `<span class="m-chip crit">${ic('alert', 12)}Fix 1 error to continue</span>` : `<span class="m-chip good">${ic('check', 12)}No errors</span>`}</div>
+    <div class="m-row"><span class="m-btn ghost danger">Discard import</span><span class="m-btn pri${errs ? ' dis' : ''}">${t ? 'Approve 243 rows' : 'Approve and import 243 rows'}</span></div>
+  </div>`;
+}
+const reviewOpts = {
+  right: `<span class="m-chip">${ic('file', 12)}statement-oct-2026.pdf</span><span class="m-chip">Not saved yet</span>`,
+  mright: '<span class="m-chip">Not saved yet</span>'
+};
+SCREENS.review = (m, d) => shell(m, d, 'imports', 'Review import', reviewBody(false, d), reviewOpts);
+SCREENS.confirm = (m, d) => shell(m, d, 'imports', 'Review import', reviewBody(true, d), {
+  ...reviewOpts,
+  overlay: `<div class="m-overlay"><div class="m-dialog">
+    <h2>Import 243 transactions?</h2>
+    <div class="m-sub" style="font-size:13px">From statement-oct-2026.pdf</div>
+    <dl class="m-dl">
+      <dt>Account</dt><dd>${sel('Checking ••4421')}</dd>
+      <dt>Period</dt><dd>Oct 1 to Oct 31, 2026</dd>
+      <dt>Money out</dt><dd><span class="m-sub">198 rows</span><b>$3,412.60</b></dd>
+      <dt>Money in</dt><dd><span class="m-sub">45 rows</span><b class="m-in">+$5,840.00</b></dd>
+      <dt>Left out</dt><dd>5 duplicates</dd>
+    </dl>
+    <div class="m-sub" style="margin-bottom:16px">Saved to this browser. You can undo this import later from Imports.</div>
+    <div class="m-row acts" style="justify-content:flex-end"><span class="m-btn">Back to review</span><span class="m-btn pri">Import 243 transactions</span></div>
+  </div></div>`
+});
+
+function columnChart(W) {
+  const d = [['Nov', 2890], ['Dec', 3620], ['Jan', 2740], ['Feb', 2510], ['Mar', 3105], ['Apr', 2980], ['May', 3340], ['Jun', 3015], ['Jul', 3480], ['Aug', 3260], ['Sep', 3154], ['Oct', 3413]];
+  const small = W < 400, H = 178, L = 30, R = 4, T = 16, B = 20, max = 4000, ph = H - T - B, band = (W - L - R) / d.length, bw = small ? 14 : 22;
+  const y = (v) => T + ph * (1 - v / max);
+  let s = `<svg class="m-chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Monthly spending, November 2025 to October 2026">`;
+  [0, 1000, 2000, 3000, 4000].forEach(v => {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${v ? 'line' : 'line-strong'})" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v ? '$' + v / 1000 + 'K' : '$0'}</text>`;
+  });
+  d.forEach(([mth, v], i) => {
+    const x = L + i * band + (band - bw) / 2, t = y(v), b = y(0);
+    s += `<path d="M${x},${b}V${t + 4}Q${x},${t} ${x + 4},${t}H${x + bw - 4}Q${x + bw},${t} ${x + bw},${t + 4}V${b}Z" fill="var(--s1)"><title>${mth}: $${v.toLocaleString('en-US')}</title></path>`;
+    if (!small || i % 2) s += `<text x="${x + bw / 2}" y="${H - 5}" text-anchor="middle">${mth}</text>`;
+    if (i === d.length - 1) s += `<text class="v" x="${Math.min(x + bw / 2, W - 20)}" y="${t - 5}" text-anchor="middle">$3,413</text>`;
+  });
+  return s + '</svg>';
+}
+
+SCREENS.dashboard = (m, d) => {
+  const cats = [['Housing', 1450.00], ['Groceries', 612.40], ['Transport', 318.75], ['Dining', 286.30], ['Shopping', 254.21], ['Subscriptions', 87.94], ['Other', 403.00]];
+  const fmt = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const kpi = (l, v, dl) => `<div class="m-card m-kpi"><div class="lbl">${l}</div><div class="val">${v}</div><div class="dl">${dl}</div></div>`;
+  const li = (a, b, c) => `<div class="m-li">${a}<span class="gr">${b}</span><span>${c}</span></div>`;
+  const filters = d === 'mobile'
+    ? `<div class="m-row">${sel('October 2026')}${sel('All accounts')}</div>`
+    : `<div class="m-row sb"><div class="m-row"><span class="m-seg"><span class="on">October 2026</span><span>Last 3 months</span><span>This year</span><span>${ic('cal', 13)}Custom</span></span>${sel('All accounts')}</div>${d === 'desktop' ? '<span class="m-sub">Last import Nov 2 · statement-oct-2026.pdf</span>' : ''}</div>`;
+  return shell(m, d, 'dashboard', 'Dashboard', `
+  ${filters}
+  <div class="m-kpis">
+    ${kpi('Spent', '$3,412.60', '<span class="up-bad">▲ 8.2%</span> vs September')}
+    ${kpi('Income', '$5,840.00', 'Same as September')}
+    ${kpi('Net', '+$2,427.40', '<span class="up-bad">▼ $258.60</span> vs Sept')}
+    ${kpi('Subscriptions', '$87.94', '7 active · per month')}
+  </div>
+  <div class="m-dash">
+    <div class="m-card c-chart"><div class="m-head"><h3>Spending by month</h3><span class="m-sub">Last 12 months</span></div>${columnChart(d === 'mobile' ? 326 : d === 'tablet' ? 624 : 592)}</div>
+    <div class="m-card"><div class="m-head"><h3>By category</h3><span class="m-sub">October</span></div>
+      ${cats.map(([c, v]) => `<div class="m-cat"><span class="nm">${dot(c)}${c}</span><span class="trk"><i style="width:${(v / 1450 * 100).toFixed(1)}%;background:${CAT[c] ? `var(--${CAT[c]})` : 'var(--line-strong)'}"></i></span><span class="amt">${fmt(v)}</span></div>`).join('')}
+    </div>
+    <div class="m-card"><div class="m-head"><h3>Top merchants</h3><span class="m-link">All merchants</span></div>
+      ${[['Whole Foods', '6 visits', '$342.18'], ['Amazon', '5 orders', '$254.21'], ['Uber', '11 rides', '$186.40'], ['Shell', '4 visits', '$132.35'], ["Trader Joe's", '3 visits', '$128.90']].map(([n, s, v]) => li(av(n), `${n} <span class="m-sub">· ${s}</span>`, v)).join('')}
+    </div>
+    <div class="m-card"><div class="m-head"><h3>Upcoming charges</h3><span class="m-link">Subscriptions</span></div>
+      ${[['Netflix', 'Dec 1', '$15.49'], ['Spotify', 'Dec 4', '$11.99'], ['iCloud+', 'Dec 8', '$2.99'], ['Riverside Gym', 'Dec 12', '$39.99'], ['Hulu', 'Dec 18', '$9.99']].map(([n, s, v]) => li(av(n), `${n} <span class="m-sub">· ${s}</span>`, v)).join('')}
+    </div>
+    <div class="m-card"><div class="m-head"><h3>Recent transactions</h3><span class="m-link">View all 243</span></div>
+      ${[['Groceries', "Trader Joe's", '−$47.63'], ['Transport', 'Shell', '−$38.20'], ['Subscriptions', 'Spotify', '−$11.99'], ['Transport', 'Uber', '−$18.40'], ['Groceries', 'Whole Foods', '−$86.12']].map(([c, n, v]) => li(dot(c), n, v)).join('')}
+    </div>
+  </div>`, {
+    right: `<span class="m-input" style="width:${d === 'tablet' ? 180 : 220}px">${ic('search', 14)}Search transactions</span>`,
+    mright: `<span class="m-ibtn">${ic('search')}</span><span class="m-ibtn pri">${ic('upload')}</span>`
+  });
+};
+
+SCREENS.transactions = (m, d) => {
+  const all = [
+    ['Oct 1', 'Netflix', 'Subscriptions', '−$15.49'], ['Oct 1', 'Acme Corp payroll', 'Income', '+$2,920.00', 0, 1], ['Oct 2', 'Whole Foods', 'Groceries', '−$86.12', 1],
+    ['Oct 2', 'Maple St Apartments', 'Housing', '−$1,450.00'], ['Oct 3', 'Uber', 'Transport', '−$18.40'], ['Oct 4', 'Spotify', 'Subscriptions', '−$11.99'],
+    ['Oct 4', 'Shell', 'Transport', '−$38.20'], ['Oct 5', "Trader Joe's", 'Groceries', '−$47.63'], ['Oct 5', 'ATM withdrawal', 'Cash', '−$60.00'], ['Oct 6', 'Venmo', 'Transfers', '−$25.00'],
+    ['Oct 7', 'Starbucks', 'Dining', '−$6.45'], ['Oct 7', 'CVS Pharmacy', 'Shopping', '−$23.18'], ['Oct 8', 'Uber', 'Transport', '−$14.75'], ['Oct 8', 'Chipotle', 'Dining', '−$13.60'],
+    ['Oct 9', 'Whole Foods', 'Groceries', '−$64.37'], ['Oct 9', 'City Water Utility', 'Housing', '−$48.20']
+  ];
+  if (d === 'mobile') {
+    return shell(m, d, 'transactions', 'Transactions', `
+    <span class="m-input">${ic('search', 14)}Merchant, note or amount</span>
+    <div class="m-row">${sel('Oct 2026')}${sel('All accounts')}${sel('Category')}</div>
+    <div class="m-row sb"><span class="m-sub">243 transactions</span><span class="m-sub">$3,412.60 out · $5,840.00 in</span></div>
+    <div class="m-card" style="padding:2px 14px">
+      ${all.slice(0, 10).map(r => `<div class="m-tx">${av(r[1], 1)}<span class="gr"><span class="t">${r[1]}</span><span class="m-sub m-row" style="gap:6px">${r[0]} · ${dot(r[2])}${r[2]}</span></span><span class="${r[5] ? 'm-in' : ''}">${r[3]}</span></div>`).join('')}
+    </div>`);
+  }
+  const rows = d === 'tablet' ? all : all.slice(0, 10);
+  return shell(m, d, 'transactions', 'Transactions', `
+  <div class="m-row sb">
+    <div class="m-row"><span class="m-input" style="width:${d === 'tablet' ? 140 : 210}px;white-space:nowrap">${ic('search', 14)}${d === 'tablet' ? 'Search' : 'Merchant, note or amount'}</span>${sel('October 2026')}${sel('All accounts')}${sel('Category')}${sel('In and out')}</div>
+    ${d === 'desktop' ? '<span class="m-sub" style="white-space:nowrap">$3,412.60 out · $5,840.00 in</span>' : ''}
+  </div>
+  <div class="m-split">
+    <div class="m-card" style="padding:0;overflow:hidden;display:flex;flex-direction:column">
+      <table class="m-table m-tall">
+        <colgroup><col style="width:70px"><col><col style="width:150px"><col style="width:110px"></colgroup>
+        <thead><tr><th>Date ↑</th><th>Merchant</th><th>Category</th><th class="num">Amount</th></tr></thead>
+        <tbody>${rows.map(r => `<tr class="${r[4] ? 'sel' : ''}"><td class="m-sub">${r[0]}</td><td><span class="m-row">${av(r[1])}${r[1]}</span></td><td>${catChip(r[2])}</td><td class="num${r[5] ? ' m-in' : ''}">${r[3]}</td></tr>`).join('')}</tbody>
+      </table>
+      <div class="m-row sb" style="margin-top:auto;padding:10px 14px;border-top:1px solid var(--line)"><span class="m-sub">1 to ${rows.length} of 243 transactions</span><span class="m-row"><span class="m-btn sm dis">Previous</span><span class="m-btn sm">Next</span></span></div>
+    </div>
+    <div class="m-card m-drawer" style="display:flex;flex-direction:column;gap:14px">
+      <div class="m-row sb"><span class="m-row">${av('Whole Foods')}<b>Whole Foods</b></span><span style="color:var(--muted)">${ic('x', 16)}</span></div>
+      <div><div style="font:600 24px var(--font-ui)">−$86.12</div><div class="m-sub">Oct 2, 2026 · Checking ••4421</div></div>
+      <div class="m-field"><label>Category</label><span class="m-sel" style="justify-content:space-between"><span class="m-row">${dot('Groceries')}Groceries</span>${ic('chev', 14)}</span></div>
+      <div class="m-field"><label>Note</label><span class="m-input">Add a note</span></div>
+      <div class="m-row sb" style="align-items:flex-start;gap:12px"><span>Always file Whole Foods under Groceries</span><span class="m-tog"></span></div>
+      <div style="margin-top:auto;border-top:1px solid var(--line);padding-top:12px">
+        <div class="m-sub">From the file · row 3 of statement-oct-2026.pdf</div>
+        <div class="m-mono" style="margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">POS 4421 WHOLEFDS MKT #10234</div>
+      </div>
+    </div>
+  </div>`);
+};
+
+SCREENS.subscriptions = (m, d) => {
+  const rows = [['Riverside Gym', 'Monthly', 'Nov 12', 'Dec 12', '$39.99', '$479.88'], ['Netflix', 'Monthly', 'Nov 1', 'Dec 1', '$15.49', '$185.88'], ['Spotify', 'Monthly', 'Nov 4', 'Dec 4', '$11.99', '$143.88'], ['Hulu', 'Monthly', 'Nov 18', 'Dec 18', '$9.99', '$119.88'], ['NYT Digital', 'Every 4 weeks', 'Nov 9', 'Dec 7', '$4.00', '$52.00'], ['Patreon', 'Monthly', 'Nov 2', 'Dec 2', '$3.49', '$41.88'], ['iCloud+', 'Monthly', 'Nov 8', 'Dec 8', '$2.99', '$35.88']];
+  const tile = (l, v, dl) => `<div class="m-card m-kpi"><div class="lbl">${l}</div><div class="val">${v}</div><div class="dl">${dl}</div></div>`;
+  const t = d === 'tablet';
+  const list = d === 'mobile'
+    ? `<div class="m-card" style="padding:2px 14px">${rows.map(r => `<div class="m-tx">${av(r[0], 1)}<span class="gr"><span class="t">${r[0]}</span><span class="m-sub">${r[1]} · next ${r[3]}</span></span><span style="text-align:right">${r[4]}<span class="m-sub" style="display:block">${r[5]} a year</span></span></div>`).join('')}</div>`
+    : `<div class="m-card" style="padding:0;overflow:hidden">
+    <table class="m-table">
+      <colgroup><col><col style="width:${t ? 120 : 140}px">${t ? '' : '<col style="width:120px">'}<col style="width:${t ? 110 : 120}px"><col style="width:${t ? 96 : 110}px"><col style="width:${t ? 96 : 110}px"></colgroup>
+      <thead><tr><th>Service</th><th>Billed</th>${t ? '' : '<th>Last charge</th>'}<th>Next charge</th><th class="num">Each time</th><th class="num">Per year</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td><span class="m-row">${av(r[0])}${r[0]}</span></td><td class="m-sub">${r[1]}</td>${t ? '' : `<td class="m-sub">${r[2]}</td>`}<td>${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td></tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+  return shell(m, d, 'subscriptions', 'Subscriptions', `
+  <div class="m-kpis k3">
+    ${tile('Per month', '$87.94', '7 active subscriptions')}
+    ${tile('Per year', '$1,059.28', 'At current prices')}
+    ${tile('Next charge', 'Dec 1', 'Netflix · $15.49')}
+  </div>
+  <div class="m-banner">${ic('repeat', 16)}<span class="tx"><b>Disney+ looks like a subscription.</b> $7.99 on the 21st, seen in 2 statements.</span><span class="m-btn sm">Not a subscription</span><span class="m-btn sm pri">Track it</span></div>
+  ${list}`, { right: sel('Sort: cost') });
+};
+
+SCREENS.budgets = (m, d) => {
+  const b = [['Housing', 1450, 1450], ['Groceries', 612.40, 600], ['Transport', 318.75, 350], ['Dining', 286.30, 300], ['Shopping', 254.21, 400], ['Subscriptions', 87.94, 100], ['Other', 403, 400]];
+  const f = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const row = ([c, s, l]) => {
+    const p = s / l, over = s > l, near = !over && p >= .85;
+    const col = over ? 'var(--crit)' : near ? 'var(--warn)' : 'var(--accent)';
+    const lab = over ? `<span class="m-chip crit">${ic('alert', 12)}Over by ${f(s - l)}</span>` : near ? `<span class="m-chip warn">${ic('alert', 12)}Near limit</span>` : `<span class="m-chip good">${ic('check', 12)}On track</span>`;
+    return `<div class="m-bud"><span class="m-row nm">${dot(c)}${c}</span><span class="m-meter" style="--mc:${col}"><i style="width:${Math.min(p, 1) * 100}%"></i></span><span class="amt">${f(s)} <span class="m-sub">of ${f(l)}</span></span><span class="st">${lab}</span></div>`;
+  };
+  return shell(m, d, 'budgets', 'Budgets', `
+  <div class="m-budg">
+    <div class="m-card" style="padding:6px 16px">${b.map(row).join('')}</div>
+    <div class="m-bside">
+      <div class="m-card m-kpi"><div class="lbl">Left this month</div><div class="val">$187.40</div><div class="dl">$3,412.60 of $3,600.00 spent</div><div class="m-meter" style="--mc:var(--warn);margin-top:10px"><i style="width:94.8%"></i></div></div>
+      <div class="m-card"><h3>Needs a look</h3><div style="margin-top:8px">
+        <div class="m-li">${dot('Groceries')}<span class="gr">Groceries</span><span class="m-sub">102%</span></div>
+        <div class="m-li">${dot('Other')}<span class="gr">Other</span><span class="m-sub">101%</span></div>
+        <div class="m-li">${dot('Housing')}<span class="gr">Housing</span><span class="m-sub">100%</span></div>
+        <div class="m-li">${dot('Dining')}<span class="gr">Dining</span><span class="m-sub">95%</span></div>
+      </div></div>
+      <div class="m-sub">Limits repeat every month until you change them.</div>
+    </div>
+  </div>`, {
+    right: `${sel('October 2026')}<span class="m-btn">${ic('plus', 14)}Add budget</span>`,
+    mright: `${sel('Oct 2026')}<span class="m-ibtn">${ic('plus')}</span>`
+  });
+};
+
+SCREENS.imports = (m, d) => {
+  const rows = [
+    ['statement-nov-2026.pdf', 'PDF', 'Today', '212 to review', 'Nov 1 to Nov 21', '', 'draft'],
+    ['statement-oct-2026.pdf', 'PDF', 'Nov 2, 2026', '243 of 248', 'Oct 1 to Oct 31', 'Checking ••4421'],
+    ['card-oct.csv', 'CSV', 'Oct 14, 2026', '86 of 86', 'Sep 12 to Oct 11', 'Visa ••9310'],
+    ['statement-sep-2026.pdf', 'PDF', 'Oct 3, 2026', '231 of 236', 'Sep 1 to Sep 30', 'Checking ••4421'],
+    ['savings-2026-q3.xlsx', 'Excel', 'Oct 3, 2026', '42 of 42', 'Jul 1 to Sep 30', 'Savings ••0078']
+  ];
+  const t = d === 'tablet';
+  const act = (r) => r[6] ? '<span class="m-btn sm pri">Resume review</span>' : `<span class="m-btn sm">${ic('undo', 12)}Undo import</span>`;
+  const draft = (r) => r[6] ? '<span class="m-chip warn">Draft</span>' : '';
+  const list = d === 'mobile'
+    ? rows.map(r => `<div class="m-card m-imp"><div class="m-row">${ic('file', 15)}<b class="gr">${r[0]}</b>${draft(r)}</div><div class="m-sub">${r[2]} · ${r[3]}${r[6] ? '' : ' rows'} · ${r[4]}</div><div class="m-row sb"><span class="m-sub">${r[5] || 'Account not chosen'}</span>${act(r)}</div></div>`).join('')
+    : `<div class="m-card" style="padding:0;overflow:hidden">
+    <table class="m-table m-tall2">
+      <colgroup><col>${t ? '' : '<col style="width:56px">'}<col style="width:${t ? 98 : 104}px"><col style="width:108px">${t ? '' : '<col style="width:130px">'}${t ? '' : '<col style="width:128px">'}<col style="width:140px"></colgroup>
+      <thead><tr><th>File</th>${t ? '' : '<th>Type</th>'}<th>Imported</th><th>Rows kept</th>${t ? '' : '<th>Covers</th>'}${t ? '' : '<th>Account</th>'}<th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td><span class="m-row">${ic('file', 15)}${r[0]}${draft(r)}</span></td>${t ? '' : `<td class="m-sub">${r[1]}</td>`}<td class="m-sub">${r[2]}</td><td>${r[3]}</td>${t ? '' : `<td class="m-sub">${r[4]}</td>`}${t ? '' : `<td class="m-sub">${r[5] || 'Not chosen'}</td>`}<td class="num">${act(r)}</td></tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+  return shell(m, d, 'imports', 'Imports', `
+  ${list}
+  <div class="m-card" style="margin-top:auto">
+    <div class="m-row sb wrap">
+      <div><h3>Your data</h3><div class="m-sub" style="margin-top:2px;font-size:13px">602 transactions in 3 accounts, stored only in this browser. Using 1.8 MB.</div></div>
+      <div class="m-row wrap"><span class="m-btn">${ic('down', 14)}Export backup</span><span class="m-btn">${ic('upload', 14)}Restore backup</span><span class="m-btn danger">Delete everything</span></div>
+    </div>
+  </div>`, { right: `<span class="m-btn pri">${ic('upload')}Import file</span>` });
+};
+
+/* ---------- Mount: one preview per screen, for the device and theme chosen in the top bar ---------- */
+const DEV = {
+  desktop: { w: 1200, h: 720, label: 'Desktop · 1200 × 720' },
+  tablet: { w: 768, h: 1024, label: 'Tablet · 768 × 1024' },
+  mobile: { w: 390, h: 844, label: 'Phone · 390 × 844, full page length shown' }
+};
+const store = {
+  get(k, f) { try { return localStorage.getItem(k) || f; } catch (e) { return f; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const state = {
+  device: store.get('spendly-plan-device', 'desktop'),
+  theme: document.documentElement.className === 't-dark' ? 'dark' : 'light'
+};
+if (!DEV[state.device]) state.device = 'desktop';
+
+function fit(frame) {
+  const sc = frame.firstElementChild, s = frame.clientWidth / parseFloat(sc.style.width);
+  frame.style.setProperty('--s', s);
+  frame.style.height = sc.offsetHeight * s + 'px';
+}
+const ro = new ResizeObserver(es => es.forEach(e => fit(e.target)));
+
+function render() {
+  const dev = DEV[state.device];
+  ro.disconnect();
+  document.querySelectorAll('[data-screen]').forEach(el => {
+    const title = el.closest('.screen').querySelector('h3').textContent;
+    el.dataset.d = state.device;
+    el.innerHTML = `<figure class="shot"><figcaption>${dev.label} · ${state.theme}</figcaption><div class="frame" style="max-width:${dev.w}px" role="img" aria-label="${title} screen, ${state.device}, ${state.theme} theme"><div class="m-screen d-${state.device}" style="width:${dev.w}px;min-height:${dev.h}px" inert>${SCREENS[el.dataset.screen](state.theme, state.device)}</div></div></figure>`;
+    const frame = el.querySelector('.frame');
+    fit(frame);
+    ro.observe(frame);
+  });
+  document.querySelectorAll('#dev button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.device)));
+  document.querySelectorAll('#thm button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.theme)));
+}
+
+/* Re-render without losing the reader's place: pin the heading nearest the top of the viewport. */
+function keepPlace(fn) {
+  const marks = [...document.querySelectorAll('main > section, .screen')];
+  const anchor = marks.filter(e => e.getBoundingClientRect().top <= 120).pop() || marks[0];
+  const before = anchor.getBoundingClientRect().top;
+  fn();
+  window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' });
+}
+
+document.getElementById('dev').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === state.device) return;
+  state.device = b.dataset.v; store.set('spendly-plan-device', state.device);
+  keepPlace(render);
+});
+document.getElementById('thm').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === state.theme) return;
+  state.theme = b.dataset.v; store.set('spendly-plan-theme', state.theme);
+  document.documentElement.className = 't-' + state.theme;
+  keepPlace(render);
+});
+
+/* ---------- Token swatches ---------- */
+const TOK = ['page', 'surface', 'sunken', 'ink', 'ink2', 'muted', 'line', 'line-strong', 'accent', 'accent-wash', 'good', 'warn', 'crit'];
+document.getElementById('swatches').innerHTML = ['light', 'dark'].map(mode => `<div class="swatches t-${mode}"><h4>${mode} theme</h4>
+  <div class="sw-grid">${TOK.map(t => `<div class="sw"><i style="background:var(--${t})"></i><span>${t}</span></div>`).join('')}</div>
+  <div class="sw-row" title="Category colors, in assignment order">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<i style="background:var(--s${n})"></i>`).join('')}</div>
+  <div class="sw"><span>s1 to s8 · category colors, assigned in this order</span></div></div>`).join('');
+
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => document.querySelectorAll('.frame').forEach(fit));
+</script>
+</body>
+</html>
