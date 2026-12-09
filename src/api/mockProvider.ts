@@ -1,15 +1,24 @@
+import {
+  generateTransactionId,
+  parseMoneyMinor,
+  parsePdfStatement,
+  suggestColumnRole,
+  validateDraftRows,
+} from './pdfParser'
 import type {
   Account,
   AccountInput,
   BudgetInput,
   BudgetStatus,
   Category,
+  DraftCell,
+  DraftRow,
   ImportDraft,
   ImportProgress,
-  ImportStage,
   ImportSummary,
   PageRequest,
   RowIssue,
+  SourceColumn,
   SpendlyApi,
   SpendlyError,
   Subscription,
@@ -36,8 +45,102 @@ function wait(ms: number): Promise<void> {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
 }
 
+function parseCsvLine(line: string): string[] {
+  const out: string[] = []
+  let current = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"'
+        i += 1
+      } else {
+        inQuotes = !inQuotes
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(current.trim())
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  out.push(current.trim())
+  return out
+}
+
+async function parseCsvFile(
+  file: File,
+  existingIds: Set<string>,
+): Promise<{ columns: SourceColumn[]; rows: DraftRow[]; issues: RowIssue[] }> {
+  const text = await file.text()
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0)
+  if (lines.length < 2) {
+    throw { kind: 'parse-failed', stage: 'parse' } satisfies SpendlyError
+  }
+  const headers = parseCsvLine(lines[0])
+  const columns: SourceColumn[] = headers.map((h, idx) => ({
+    id: `col-${idx}`,
+    header: h || `Column ${idx + 1}`,
+    suggestedRole: suggestColumnRole(h),
+  }))
+
+  const dateColId =
+    columns.find((c) => c.suggestedRole === 'date')?.id ?? columns[0].id
+  const amountColId =
+    columns.find(
+      (c) =>
+        c.suggestedRole === 'amount' ||
+        c.suggestedRole === 'amount_out' ||
+        c.suggestedRole === 'amount_in',
+    )?.id ?? null
+  const balanceColId =
+    columns.find((c) => c.header.toLowerCase().includes('balance'))?.id ?? null
+
+  const rows: DraftRow[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const values = parseCsvLine(lines[i])
+    const cells: Record<string, DraftCell> = {}
+    columns.forEach((col, idx) => {
+      const raw = values[idx] ?? ''
+      cells[col.id] = { raw }
+    })
+    const rowId = await generateTransactionId({
+      accountNumber: file.name,
+      date: cells[dateColId]?.raw ?? '',
+      amount: amountColId ? (cells[amountColId]?.raw ?? '') : '',
+      balance: balanceColId ? (cells[balanceColId]?.raw ?? '') : '',
+    })
+    const isDuplicate = existingIds.has(rowId)
+    rows.push({
+      rowId,
+      rowNumber: i,
+      selected: !isDuplicate,
+      isDuplicate,
+      duplicateSource: isDuplicate ? 'Already imported' : undefined,
+      editedColumns: [],
+      cells,
+    })
+  }
+  const issues = validateDraftRows(rows, columns)
+  return { columns, rows, issues }
+}
+
+function toIsoDateOrOriginal(raw: string): string {
+  const trimmed = raw.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+  const parsed = new Date(trimmed)
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear()
+    const m = String(parsed.getMonth() + 1).padStart(2, '0')
+    const d = String(parsed.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+  return trimmed
+}
+
 export function createMockProvider(options: MockProviderOptions = {}): SpendlyApi {
-  const delayMs = options.delayMs ?? 80
+  const delayMs = options.delayMs ?? 40
   let failNext: SpendlyError | null = options.failNext ?? null
 
   let accounts: Account[] = []
@@ -47,6 +150,19 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
   let subscriptions: Subscription[] = []
   let budgets: BudgetStatus[] = []
   const drafts = new Map<string, ImportDraft>()
+
+  const progressSnapshots = new Map<string, ImportProgress>()
+  const progressListeners = new Map<string, Set<(p: ImportProgress) => void>>()
+  const parsePromises = new Map<string, Promise<void>>()
+  const cancelledDrafts = new Set<string>()
+
+  const emitProgress = (draftId: string, progress: ImportProgress) => {
+    progressSnapshots.set(draftId, progress)
+    const listeners = progressListeners.get(draftId)
+    if (listeners) {
+      listeners.forEach((cb) => cb(progress))
+    }
+  }
 
   const maybeFail = async () => {
     await wait(delayMs)
@@ -59,7 +175,7 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
 
   return {
     async hasData() {
-      await wait(Math.min(delayMs, 40))
+      await wait(Math.min(delayMs, 30))
       return transactions.length > 0
     },
 
@@ -73,25 +189,28 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
             accepted: ACCEPTED_EXTENSIONS,
           } satisfies SpendlyError
         }
+
         const draftId = `draft-${Date.now()}`
-        const draft: ImportDraft = {
+        const createdAt = new Date().toISOString()
+
+        const initialDraft: ImportDraft = {
           draftId,
           fileName: file.name,
           fileSizeBytes: file.size,
           fileType,
-          createdAt: new Date().toISOString(),
+          createdAt,
           columns: [],
           rows: [],
           issues: [],
         }
-        drafts.set(draftId, draft)
+        drafts.set(draftId, initialDraft)
         importsList = [
           {
             id: draftId,
             fileName: file.name,
             fileType,
             status: 'draft',
-            importedAt: draft.createdAt,
+            importedAt: createdAt,
             rowsKept: 0,
             rowsTotal: 0,
             periodStart: '',
@@ -99,45 +218,139 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
           },
           ...importsList,
         ]
+
+        emitProgress(draftId, {
+          draftId,
+          stage: 'read',
+          completedStages: [],
+          percent: 5,
+          fileType,
+        })
+
+        const existingIds = new Set(transactions.map((t) => t.id))
+
+        const parseTask = (async () => {
+          try {
+            if (fileType === 'PDF') {
+              const parsed = await parsePdfStatement(file, {
+                existingTransactionIds: existingIds,
+                isCancelled: () => cancelledDrafts.has(draftId),
+                onProgress: (update) => {
+                  emitProgress(draftId, {
+                    draftId,
+                    fileType,
+                    ...update,
+                  })
+                },
+              })
+
+              if (cancelledDrafts.has(draftId)) return
+
+              const completedDraft: ImportDraft = {
+                ...initialDraft,
+                pageCount: parsed.pageCount,
+                columns: parsed.columns,
+                rows: parsed.rows,
+                issues: parsed.issues,
+                metadata: parsed.metadata,
+              }
+              drafts.set(draftId, completedDraft)
+
+              importsList = importsList.map((item) =>
+                item.id === draftId
+                  ? {
+                      ...item,
+                      rowsTotal: parsed.rows.length,
+                      rowsKept: parsed.rows.filter((r) => r.selected).length,
+                      periodStart: parsed.metadata.summaryDateRange?.from ?? '',
+                      periodEnd: parsed.metadata.summaryDateRange?.to ?? '',
+                    }
+                  : item,
+              )
+            } else if (fileType === 'CSV') {
+              emitProgress(draftId, {
+                draftId,
+                stage: 'parse',
+                completedStages: ['read', 'detect'],
+                percent: 50,
+                fileType,
+              })
+              const parsed = await parseCsvFile(file, existingIds)
+              if (cancelledDrafts.has(draftId)) return
+
+              drafts.set(draftId, {
+                ...initialDraft,
+                columns: parsed.columns,
+                rows: parsed.rows,
+                issues: parsed.issues,
+              })
+              importsList = importsList.map((item) =>
+                item.id === draftId
+                  ? {
+                      ...item,
+                      rowsTotal: parsed.rows.length,
+                      rowsKept: parsed.rows.filter((r) => r.selected).length,
+                    }
+                  : item,
+              )
+              emitProgress(draftId, {
+                draftId,
+                stage: 'duplicates',
+                completedStages: ['read', 'detect', 'parse', 'validate', 'duplicates'],
+                percent: 100,
+                fileType,
+                rowCount: parsed.rows.length,
+                processedRows: parsed.rows.length,
+              })
+            } else {
+              throw { kind: 'parse-failed', stage: 'detect' } satisfies SpendlyError
+            }
+          } catch (err) {
+            if (cancelledDrafts.has(draftId)) return
+            const typedError: SpendlyError =
+              typeof err === 'object' && err !== null && 'kind' in err
+                ? (err as SpendlyError)
+                : { kind: 'parse-failed', stage: 'parse' }
+            const prev = progressSnapshots.get(draftId)
+            emitProgress(draftId, {
+              draftId,
+              stage: prev?.stage ?? 'parse',
+              completedStages: prev?.completedStages ?? [],
+              percent: prev?.percent ?? 0,
+              fileType,
+              error: typedError,
+            })
+          }
+        })()
+
+        parsePromises.set(draftId, parseTask)
         return { draftId }
       },
 
       onProgress(draftId, cb) {
-        const draft = drafts.get(draftId)
-        const stages: ImportStage[] = ['read', 'detect', 'parse', 'validate', 'duplicates']
-        let index = 0
-        let cancelled = false
+        let listeners = progressListeners.get(draftId)
+        if (!listeners) {
+          listeners = new Set()
+          progressListeners.set(draftId, listeners)
+        }
+        listeners.add(cb)
 
-        const tick = () => {
-          if (cancelled) return
-          const stage = stages[index]
-          const completedStages = stages.slice(0, index)
-          const percent = Math.round(((index + 1) / stages.length) * 100)
-          const progress: ImportProgress = {
-            draftId,
-            stage,
-            completedStages,
-            percent,
-            fileType: draft?.fileType,
-            pageCount: draft?.pageCount,
-            rowCount: index >= 2 ? (draft?.rows.length ?? 0) : undefined,
-            processedRows: index >= 3 ? (draft?.rows.length ?? 0) : undefined,
-          }
-          cb(progress)
-          index += 1
-          if (index < stages.length) {
-            timer = setTimeout(tick, Math.max(delayMs * 2, 180))
-          }
+        const latest = progressSnapshots.get(draftId)
+        if (latest) {
+          queueMicrotask(() => cb(latest))
         }
 
-        let timer = setTimeout(tick, 80)
         return () => {
-          cancelled = true
-          clearTimeout(timer)
+          listeners.delete(cb)
+          if (listeners.size === 0) progressListeners.delete(draftId)
         }
       },
 
       async getDraft(draftId) {
+        const pending = parsePromises.get(draftId)
+        if (pending) {
+          await pending
+        }
         await maybeFail()
         const draft = drafts.get(draftId)
         if (!draft) {
@@ -146,10 +359,11 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
         return structuredClone(draft)
       },
 
-      async validate() {
-        await wait(Math.min(delayMs, 40))
-        const issues: RowIssue[] = []
-        return issues
+      async validate(draftId, rows: DraftRow[]) {
+        await wait(Math.min(delayMs, 20))
+        const draft = drafts.get(draftId)
+        if (!draft) return []
+        return validateDraftRows(rows, draft.columns)
       },
 
       async commit(draftId, opts) {
@@ -158,8 +372,66 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
         if (!draft) {
           throw { kind: 'draft-not-found', draftId } satisfies SpendlyError
         }
+
+        let account = accounts.find((a) => a.id === opts.accountId)
+        if (!account && (draft.metadata?.accountNumber || draft.metadata?.bankName)) {
+          const acctNum = draft.metadata.accountNumber ?? ''
+          account = {
+            id: opts.accountId || `acc-${Date.now()}`,
+            name: draft.metadata.bankName ?? 'Bank Account',
+            mask: acctNum.length >= 4 ? acctNum.slice(-4) : undefined,
+            currency: 'USD',
+          }
+          accounts = [...accounts, account]
+        }
+
+        const dateCol = draft.columns.find((c) => c.suggestedRole === 'date')
+        const descCol = draft.columns.find((c) => c.suggestedRole === 'description')
+        const amtCol = draft.columns.find((c) => c.suggestedRole === 'amount')
+        const outCol = draft.columns.find((c) => c.suggestedRole === 'amount_out')
+        const inCol = draft.columns.find((c) => c.suggestedRole === 'amount_in')
+
         const selected = opts.rows.filter((r) => r.selected)
-        const account = accounts.find((a) => a.id === opts.accountId)
+        const accountLabel = account
+          ? `${account.name}${account.mask ? ` ••${account.mask}` : ''}`
+          : 'Unassigned account'
+
+        const committedTxs: Transaction[] = selected.map((row) => {
+          const rawDate = dateCol ? (row.cells[dateCol.id]?.raw ?? '') : ''
+          const rawDesc = descCol ? (row.cells[descCol.id]?.raw ?? '') : ''
+          let amountMinor: number
+          if (amtCol) {
+            amountMinor = parseMoneyMinor(row.cells[amtCol.id]?.raw ?? '') ?? 0
+          } else {
+            const outMinor = outCol
+              ? (parseMoneyMinor(row.cells[outCol.id]?.raw ?? '') ?? 0)
+              : 0
+            const inMinor = inCol
+              ? (parseMoneyMinor(row.cells[inCol.id]?.raw ?? '') ?? 0)
+              : 0
+            amountMinor = inMinor > 0 ? inMinor : -Math.abs(outMinor)
+          }
+
+          const firstLineDesc = rawDesc.split('\n')[0]?.trim() || 'Transaction'
+          return {
+            id: row.rowId,
+            date: toIsoDateOrOriginal(rawDate),
+            merchant: firstLineDesc,
+            categoryId: null,
+            accountId: account?.id ?? opts.accountId,
+            accountLabel,
+            amountMinor,
+            currency: account?.currency ?? 'USD',
+            sourceFileName: draft.fileName,
+            sourceRowNumber: row.rowNumber,
+            rawText: rawDesc,
+          }
+        })
+
+        const existingIds = new Set(transactions.map((t) => t.id))
+        const newTxs = committedTxs.filter((t) => !existingIds.has(t.id))
+        transactions = [...newTxs, ...transactions]
+
         const importId = `imp-${Date.now()}`
         const now = new Date().toISOString()
 
@@ -170,29 +442,33 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
             fileType: draft.fileType,
             status: 'committed',
             importedAt: now,
-            rowsKept: selected.length,
+            rowsKept: newTxs.length,
             rowsTotal: opts.rows.length,
-            periodStart: '',
-            periodEnd: '',
-            accountId: opts.accountId,
-            accountName: account
-              ? `${account.name}${account.mask ? ` ••${account.mask}` : ''}`
-              : undefined,
+            periodStart: draft.metadata?.summaryDateRange?.from ?? '',
+            periodEnd: draft.metadata?.summaryDateRange?.to ?? '',
+            accountId: account?.id ?? opts.accountId,
+            accountName: accountLabel,
           },
           ...importsList.filter((i) => i.id !== draftId),
         ]
         drafts.delete(draftId)
+        progressSnapshots.delete(draftId)
+        parsePromises.delete(draftId)
+
         return {
           importId,
-          accountId: opts.accountId,
-          importedCount: selected.length,
-          skippedCount: opts.rows.length - selected.length,
+          accountId: account?.id ?? opts.accountId,
+          importedCount: newTxs.length,
+          skippedCount: opts.rows.length - newTxs.length,
         }
       },
 
       async discard(draftId) {
+        cancelledDrafts.add(draftId)
         await maybeFail()
         drafts.delete(draftId)
+        progressSnapshots.delete(draftId)
+        parsePromises.delete(draftId)
         importsList = importsList.filter((i) => i.id !== draftId)
       },
 
@@ -203,6 +479,10 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
 
       async undo(importId) {
         await maybeFail()
+        const target = importsList.find((i) => i.id === importId)
+        if (target) {
+          transactions = transactions.filter((t) => t.sourceFileName !== target.fileName)
+        }
         importsList = importsList.filter((i) => i.id !== importId)
       },
     },
@@ -310,7 +590,21 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
 
       async spendOverTime() {
         await maybeFail()
-        return []
+        const byMonth = new Map<string, number>()
+        for (const tx of transactions) {
+          if (tx.amountMinor >= 0) continue
+          const bucket = tx.date.slice(0, 7)
+          byMonth.set(bucket, (byMonth.get(bucket) ?? 0) + Math.abs(tx.amountMinor))
+        }
+        return [...byMonth.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([bucket, amountMinor]) => {
+            const dt = new Date(`${bucket}-01T00:00:00`)
+            const label = Number.isNaN(dt.getTime())
+              ? bucket
+              : new Intl.DateTimeFormat('en-US', { month: 'short' }).format(dt)
+            return { bucket, label, amountMinor, currency: 'USD' as const }
+          })
       },
 
       async byCategory() {
@@ -318,9 +612,26 @@ export function createMockProvider(options: MockProviderOptions = {}): SpendlyAp
         return []
       },
 
-      async topMerchants() {
+      async topMerchants(_range, limit) {
         await maybeFail()
-        return []
+        const map = new Map<string, { count: number; amountMinor: number }>()
+        for (const tx of transactions) {
+          if (tx.amountMinor >= 0) continue
+          const prev = map.get(tx.merchant) ?? { count: 0, amountMinor: 0 }
+          map.set(tx.merchant, {
+            count: prev.count + 1,
+            amountMinor: prev.amountMinor + Math.abs(tx.amountMinor),
+          })
+        }
+        return [...map.entries()]
+          .sort((a, b) => b[1].amountMinor - a[1].amountMinor)
+          .slice(0, limit)
+          .map(([merchant, stats]) => ({
+            merchant,
+            count: stats.count,
+            amountMinor: stats.amountMinor,
+            currency: 'USD' as const,
+          }))
       },
     },
 

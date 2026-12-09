@@ -1,5 +1,11 @@
 import { create } from 'zustand'
-import type { ColumnRole, DraftRow, ImportDraft, RowIssue } from '../api/types'
+import type {
+  ColumnRole,
+  DraftRow,
+  ImportDraft,
+  ImportMetadata,
+  RowIssue,
+} from '../api/types'
 
 interface DraftSnapshot {
   rows: DraftRow[]
@@ -9,6 +15,7 @@ interface DraftSnapshot {
 interface ImportDraftState {
   draftId: string | null
   fileName: string
+  metadata: ImportMetadata | null
   columns: ImportDraft['columns']
   columnRoles: Record<string, ColumnRole>
   rows: DraftRow[]
@@ -18,6 +25,7 @@ interface ImportDraftState {
   loadDraft: (draft: ImportDraft) => void
   setColumnRole: (columnId: string, role: ColumnRole) => void
   toggleRowSelected: (rowId: string) => void
+  toggleAllSelected: (selected: boolean) => void
   updateCell: (rowId: string, columnId: string, raw: string) => void
   setIssues: (issues: RowIssue[]) => void
   undo: () => void
@@ -28,6 +36,7 @@ interface ImportDraftState {
 export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
   draftId: null,
   fileName: '',
+  metadata: null,
   columns: [],
   columnRoles: {},
   rows: [],
@@ -43,6 +52,7 @@ export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
     set({
       draftId: draft.draftId,
       fileName: draft.fileName,
+      metadata: draft.metadata ?? null,
       columns: draft.columns,
       columnRoles,
       rows: draft.rows,
@@ -67,6 +77,15 @@ export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
       undoStack: [...undoStack, { rows, columnRoles }],
       redoStack: [],
       rows: rows.map((r) => (r.rowId === rowId ? { ...r, selected: !r.selected } : r)),
+    })
+  },
+
+  toggleAllSelected: (selected) => {
+    const { rows, columnRoles, undoStack } = get()
+    set({
+      undoStack: [...undoStack, { rows, columnRoles }],
+      redoStack: [],
+      rows: rows.map((r) => ({ ...r, selected })),
     })
   },
 
@@ -122,6 +141,7 @@ export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
     set({
       draftId: null,
       fileName: '',
+      metadata: null,
       columns: [],
       columnRoles: {},
       rows: [],

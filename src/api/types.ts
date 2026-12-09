@@ -45,6 +45,7 @@ export interface ImportProgress {
 export type ColumnRole =
   | 'date'
   | 'description'
+  | 'amount'
   | 'amount_out'
   | 'amount_in'
   | 'reference'
@@ -77,6 +78,16 @@ export interface RowIssue {
   code: 'invalid-date' | 'invalid-amount' | 'missing-required'
 }
 
+export interface ImportMetadata {
+  name: string | null
+  accountNumber: string | null
+  bankName: string | null
+  summaryDateRange: { from: string | null; to: string | null } | null
+  dateSummaryPrinted: string | null
+  transactionCount: number
+  documentHash: string
+}
+
 export interface ImportDraft {
   draftId: string
   fileName: string
@@ -84,6 +95,7 @@ export interface ImportDraft {
   fileType: 'PDF' | 'CSV' | 'Excel'
   pageCount?: number
   createdAt: string
+  metadata?: ImportMetadata
   columns: SourceColumn[]
   rows: DraftRow[]
   issues: RowIssue[]
