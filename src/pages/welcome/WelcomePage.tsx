@@ -4,19 +4,21 @@ import { useShellActions, useShellHeader } from '../../app/shellContext'
 import { Button } from '../../components/ui/Button'
 import { Chip } from '../../components/ui/Chip'
 import { describeError } from '../../lib/errors'
+import { useUiStore } from '../../stores/useUiStore'
 
 const ACCEPTED = ['.pdf', '.xlsx', '.xls', '.csv']
 
 export function WelcomePage() {
   useShellHeader('Welcome', undefined, true)
-  const { triggerFilePicker, startMockImport } = useShellActions()
+  const { triggerFilePicker, startImport } = useShellActions()
+  const { enqueueFiles, showToast } = useUiStore()
   const [dragging, setDragging] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const handleFile = async (file: File) => {
     setErrorMsg(null)
     try {
-      await startMockImport(file)
+      await startImport(file)
     } catch (err) {
       const { title, detail } = describeError(err)
       setErrorMsg(`${title}. ${detail}`)
@@ -26,8 +28,13 @@ export function WelcomePage() {
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragging(false)
-    const file = e.dataTransfer.files[0]
-    if (file) void handleFile(file)
+    const files = Array.from(e.dataTransfer.files)
+    if (files.length === 0) return
+    if (files.length > 1) {
+      enqueueFiles(files.slice(1))
+      showToast(`Queued ${files.length - 1} more file${files.length - 1 === 1 ? '' : 's'} to review next`)
+    }
+    void handleFile(files[0])
   }
 
   return (

@@ -14,19 +14,46 @@ export function useSpendSummary(range: DateRange, accountId?: string) {
   )
 }
 
-export function useSpendOverTime(range: DateRange, bucket: 'day' | 'month' = 'month') {
-  const key = JSON.stringify(['spendOverTime', range, bucket])
-  return useFacadeQuery(() => getApi().analytics.spendOverTime(range, bucket), key)
+export function useSpendOverTime(
+  range: DateRange,
+  bucket: 'day' | 'month' = 'month',
+  accountId?: string,
+) {
+  const key = JSON.stringify(['spendOverTime', range, bucket, accountId ?? 'all'])
+  return useFacadeQuery(
+    () =>
+      getApi().analytics.spendOverTime(
+        range,
+        bucket,
+        accountId === 'all' ? undefined : accountId,
+      ),
+    key,
+  )
 }
 
-export function useSpendByCategory(range: DateRange) {
-  const key = JSON.stringify(['byCategory', range])
-  return useFacadeQuery(() => getApi().analytics.byCategory(range), key)
+export function useSpendByCategory(range: DateRange, accountId?: string) {
+  const key = JSON.stringify(['byCategory', range, accountId ?? 'all'])
+  return useFacadeQuery(
+    () =>
+      getApi().analytics.byCategory(
+        range,
+        accountId === 'all' ? undefined : accountId,
+      ),
+    key,
+  )
 }
 
-export function useTopMerchants(range: DateRange, limit = 5) {
-  const key = JSON.stringify(['topMerchants', range, limit])
-  return useFacadeQuery(() => getApi().analytics.topMerchants(range, limit), key)
+export function useTopMerchants(range: DateRange, limit = 5, accountId?: string) {
+  const key = JSON.stringify(['topMerchants', range, limit, accountId ?? 'all'])
+  return useFacadeQuery(
+    () =>
+      getApi().analytics.topMerchants(
+        range,
+        limit,
+        accountId === 'all' ? undefined : accountId,
+      ),
+    key,
+  )
 }
 
 export function useTransactions(filter: TxFilter, page: PageRequest) {
@@ -56,6 +83,14 @@ export function useCategories() {
 
 export function useAccounts() {
   return useFacadeQuery(() => getApi().accounts.list(), 'accounts')
+}
+
+export function useRules() {
+  return useFacadeQuery(() => getApi().rules.list(), 'rules')
+}
+
+export function useIgnoredAccounts() {
+  return useFacadeQuery(() => getApi().ignoredAccounts.list(), 'ignoredAccounts')
 }
 
 export function useStorageUsage() {

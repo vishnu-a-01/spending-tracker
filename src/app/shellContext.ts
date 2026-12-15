@@ -9,7 +9,7 @@ export interface HeaderConfig {
 export interface ShellContextValue {
   setHeader: (config: HeaderConfig) => void
   triggerFilePicker: () => void
-  startMockImport: (file: File) => Promise<void>
+  startImport: (file: File) => Promise<void>
 }
 
 export const ShellContext = createContext<ShellContextValue | null>(null)

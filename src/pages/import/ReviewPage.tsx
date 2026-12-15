@@ -1,9 +1,19 @@
-import { AlertTriangle, Check, Copy, FileText, Search, Undo2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  FileText,
+  Plus,
+  Redo2,
+  Search,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { bumpDataVersion, getApi } from '../../api'
 import type { ColumnRole } from '../../api/types'
-import { useShellHeader } from '../../app/shellContext'
+import { useShellActions, useShellHeader } from '../../app/shellContext'
 import { EmptyState } from '../../components/feedback/EmptyState'
 import { ErrorState } from '../../components/feedback/ErrorState'
 import { PageSkeleton } from '../../components/feedback/Skeleton'
@@ -11,7 +21,9 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Chip } from '../../components/ui/Chip'
 import { useAccounts } from '../../hooks/useSpendlyData'
+import { formatMoney, parseMoneyMinor } from '../../lib/format'
 import { useImportDraftStore } from '../../stores/useImportDraftStore'
+import { useUiStore } from '../../stores/useUiStore'
 
 type FilterTab = 'all' | 'errors' | 'duplicates' | 'edited'
 
@@ -30,7 +42,10 @@ const ROLE_OPTIONS: { value: ColumnRole; label: string }[] = [
 export function ReviewPage() {
   const { draftId } = useParams()
   const navigate = useNavigate()
-  const { data: accounts } = useAccounts()
+  const { startImport } = useShellActions()
+  const { queuedFiles, shiftQueuedFile } = useUiStore()
+  const accountsQ = useAccounts()
+  const accounts = accountsQ.data ?? []
 
   const {
     fileName,
@@ -40,13 +55,17 @@ export function ReviewPage() {
     rows,
     issues,
     undoStack,
+    redoStack,
     loadDraft,
     setColumnRole,
     toggleRowSelected,
     toggleAllSelected,
     updateCell,
+    addRow,
+    deleteSelectedRows,
     setIssues,
     undo,
+    redo,
     clearDraft,
   } = useImportDraftStore()
 
@@ -60,9 +79,14 @@ export function ReviewPage() {
     colId: string
     draftValue: string
   } | null>(null)
+
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [selectedAccountId, setSelectedAccountId] = useState('')
+  const [creatingAccount, setCreatingAccount] = useState(false)
+  const [newAccountName, setNewAccountName] = useState('')
+  const [newAccountMask, setNewAccountMask] = useState('')
   const [committing, setCommitting] = useState(false)
+  const [commitError, setCommitError] = useState<unknown>(null)
   const [committedCount, setCommittedCount] = useState<number | null>(null)
 
   const headerRight = useMemo(
@@ -102,7 +126,46 @@ export function ReviewPage() {
     }
   }, [draftId, loadDraft])
 
-  const effectiveAccountId = selectedAccountId || accounts?.[0]?.id || ''
+  const persistDraftAndValidate = useCallback(async () => {
+    if (!draftId) return
+    const state = useImportDraftStore.getState()
+    const nextIssues = await getApi().imports.validate(
+      draftId,
+      state.rows,
+      state.columnRoles,
+    )
+    setIssues(nextIssues)
+    await getApi().imports.saveDraft(draftId, {
+      rows: state.rows,
+      columnRoles: state.columnRoles,
+      issues: nextIssues,
+    })
+  }, [draftId, setIssues])
+
+  // Keyboard shortcuts for Undo / Redo
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (editingCell || confirmOpen) return
+      const mod = e.metaKey || e.ctrlKey
+      if (!mod) return
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undo()
+        void persistDraftAndValidate()
+      } else if (
+        (e.key.toLowerCase() === 'z' && e.shiftKey) ||
+        e.key.toLowerCase() === 'y'
+      ) {
+        e.preventDefault()
+        redo()
+        void persistDraftAndValidate()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [editingCell, confirmOpen, undo, redo, persistDraftAndValidate])
+
+  const effectiveAccountId = selectedAccountId || accounts[0]?.id || ''
   const status = !draftId
     ? 'error'
     : loadedDraftId !== draftId
@@ -128,6 +191,38 @@ export function ReviewPage() {
     () => rows.filter((r) => r.editedColumns.length > 0).length,
     [rows],
   )
+
+  const approveTotals = useMemo(() => {
+    const roleOf = (colId: string, fallback: ColumnRole) =>
+      columnRoles[colId] ?? fallback
+    const amtCol = columns.find((c) => roleOf(c.id, c.suggestedRole) === 'amount')
+    const outCol = columns.find((c) => roleOf(c.id, c.suggestedRole) === 'amount_out')
+    const inCol = columns.find((c) => roleOf(c.id, c.suggestedRole) === 'amount_in')
+
+    let outMinor = 0
+    let outCount = 0
+    let inMinor = 0
+    let inCount = 0
+
+    for (const row of selectedRows) {
+      let signed: number
+      if (amtCol) {
+        signed = parseMoneyMinor(row.cells[amtCol.id]?.raw ?? '') ?? 0
+      } else {
+        const o = outCol ? (parseMoneyMinor(row.cells[outCol.id]?.raw ?? '') ?? 0) : 0
+        const i = inCol ? (parseMoneyMinor(row.cells[inCol.id]?.raw ?? '') ?? 0) : 0
+        signed = i > 0 ? i : -Math.abs(o)
+      }
+      if (signed < 0) {
+        outMinor += Math.abs(signed)
+        outCount += 1
+      } else if (signed > 0) {
+        inMinor += signed
+        inCount += 1
+      }
+    }
+    return { outMinor, outCount, inMinor, inCount }
+  }, [selectedRows, columns, columnRoles])
 
   const issueByRow = useMemo(() => {
     const map = new Map<string, typeof issues>()
@@ -164,13 +259,77 @@ export function ReviewPage() {
 
   const allSelected = rows.length > 0 && selectedRows.length === rows.length
 
-  const commitCellEdit = async (rowId: string, colId: string, raw: string) => {
-    setEditingCell(null)
-    if (!draftId) return
+  const commitCellEdit = async (
+    rowId: string,
+    colId: string,
+    raw: string,
+    move?: 'next-col' | 'prev-col' | 'next-row',
+  ) => {
     updateCell(rowId, colId, raw)
-    const nextRows = useImportDraftStore.getState().rows
-    const nextIssues = await getApi().imports.validate(draftId, nextRows)
-    setIssues(nextIssues)
+    await persistDraftAndValidate()
+
+    if (!move) {
+      setEditingCell(null)
+      return
+    }
+
+    const rowIndex = pagedRows.findIndex((r) => r.rowId === rowId)
+    const colIndex = columns.findIndex((c) => c.id === colId)
+
+    if (move === 'next-col' && colIndex + 1 < columns.length) {
+      const nextCol = columns[colIndex + 1]
+      setEditingCell({
+        rowId,
+        colId: nextCol.id,
+        draftValue: pagedRows[rowIndex]?.cells[nextCol.id]?.raw ?? '',
+      })
+    } else if (move === 'prev-col' && colIndex - 1 >= 0) {
+      const prevCol = columns[colIndex - 1]
+      setEditingCell({
+        rowId,
+        colId: prevCol.id,
+        draftValue: pagedRows[rowIndex]?.cells[prevCol.id]?.raw ?? '',
+      })
+    } else if (move === 'next-row' && rowIndex + 1 < pagedRows.length) {
+      const nextRow = pagedRows[rowIndex + 1]
+      setEditingCell({
+        rowId: nextRow.rowId,
+        colId,
+        draftValue: nextRow.cells[colId]?.raw ?? '',
+      })
+    } else {
+      setEditingCell(null)
+    }
+  }
+
+  const handleRoleChange = async (colId: string, role: ColumnRole) => {
+    setColumnRole(colId, role)
+    await persistDraftAndValidate()
+  }
+
+  const handleToggleRow = async (rowId: string) => {
+    toggleRowSelected(rowId)
+    await persistDraftAndValidate()
+  }
+
+  const handleToggleAll = async (selected: boolean) => {
+    toggleAllSelected(selected)
+    await persistDraftAndValidate()
+  }
+
+  const handleAddRow = async () => {
+    const added = addRow()
+    setPage(1)
+    setTab('all')
+    if (columns[0]) {
+      setEditingCell({ rowId: added.rowId, colId: columns[0].id, draftValue: '' })
+    }
+    await persistDraftAndValidate()
+  }
+
+  const handleDeleteSelected = async () => {
+    deleteSelectedRows()
+    await persistDraftAndValidate()
   }
 
   const handleDiscard = async () => {
@@ -182,16 +341,34 @@ export function ReviewPage() {
     navigate('/imports')
   }
 
+  const handleCreateAccount = async () => {
+    if (!newAccountName.trim()) return
+    const created = await getApi().accounts.create({
+      name: newAccountName.trim(),
+      mask: newAccountMask.trim() || undefined,
+      currency: 'USD',
+    })
+    bumpDataVersion()
+    setSelectedAccountId(created.id)
+    setNewAccountName('')
+    setNewAccountMask('')
+    setCreatingAccount(false)
+  }
+
   const handleCommit = async () => {
     if (!draftId) return
     setCommitting(true)
+    setCommitError(null)
     try {
       const res = await getApi().imports.commit(draftId, {
         accountId: effectiveAccountId,
         rows,
+        columnRoles,
       })
       bumpDataVersion()
       setCommittedCount(res.importedCount)
+    } catch (err) {
+      setCommitError(err)
     } finally {
       setCommitting(false)
     }
@@ -209,7 +386,6 @@ export function ReviewPage() {
 
   return (
     <div className="flex flex-col gap-3.5 h-full min-h-[480px]">
-      {/* Statement metadata strip */}
       {metadata ? (
         <Card className="py-2.5 px-3.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px]">
           {metadata.bankName ? (
@@ -253,7 +429,6 @@ export function ReviewPage() {
         </Card>
       ) : null}
 
-      {/* Filter tabs + search + undo */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
@@ -303,14 +478,45 @@ export function ReviewPage() {
               className="bg-transparent border-0 outline-none text-ink text-[13px] w-40"
             />
           </label>
-          <Button onClick={undo} disabled={undoStack.length === 0}>
+          <Button
+            onClick={() => {
+              undo()
+              void persistDraftAndValidate()
+            }}
+            disabled={undoStack.length === 0}
+            title="Undo (Ctrl+Z)"
+          >
             <Undo2 className="w-3.5 h-3.5" />
             Undo
           </Button>
+          <Button
+            onClick={() => {
+              redo()
+              void persistDraftAndValidate()
+            }}
+            disabled={redoStack.length === 0}
+            title="Redo (Ctrl+Y)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+            Redo
+          </Button>
+          <Button onClick={() => void handleAddRow()}>
+            <Plus className="w-3.5 h-3.5" />
+            Add row
+          </Button>
+          {selectedRows.length > 0 && selectedRows.length < rows.length ? (
+            <Button
+              variant="danger"
+              onClick={() => void handleDeleteSelected()}
+              title="Delete selected rows from draft"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Remove ({selectedRows.length})
+            </Button>
+          ) : null}
         </div>
       </div>
 
-      {/* As-is review table */}
       {rows.length === 0 ? (
         <div className="flex-1 flex flex-col justify-center">
           <EmptyState
@@ -321,14 +527,17 @@ export function ReviewPage() {
       ) : (
         <Card className="p-0 overflow-hidden flex-1 flex flex-col min-h-0">
           <div className="overflow-auto flex-1">
-            <table className="w-full border-collapse text-left min-w-[820px]">
+            <table
+              role="grid"
+              className="w-full border-collapse text-left min-w-[820px]"
+            >
               <thead className="sticky top-0 z-10">
                 <tr className="bg-sunken border-b border-line-strong">
                   <th className="w-10 px-3 py-2 text-[12px] text-muted font-medium">
                     <input
                       type="checkbox"
                       checked={allSelected}
-                      onChange={(e) => toggleAllSelected(e.target.checked)}
+                      onChange={(e) => void handleToggleAll(e.target.checked)}
                       aria-label="Select all rows"
                     />
                   </th>
@@ -349,7 +558,7 @@ export function ReviewPage() {
                           aria-label={`Map ${col.header}`}
                           value={role}
                           onChange={(e) =>
-                            setColumnRole(col.id, e.target.value as ColumnRole)
+                            void handleRoleChange(col.id, e.target.value as ColumnRole)
                           }
                           className={`mt-1 text-[11px] px-1.5 py-0.5 rounded-[4px] border cursor-pointer ${
                             role === 'ignore'
@@ -385,7 +594,7 @@ export function ReviewPage() {
                         <input
                           type="checkbox"
                           checked={row.selected}
-                          onChange={() => toggleRowSelected(row.rowId)}
+                          onChange={() => void handleToggleRow(row.rowId)}
                           aria-label={`Select row ${row.rowNumber}`}
                         />
                       </td>
@@ -415,8 +624,19 @@ export function ReviewPage() {
                         return (
                           <td
                             key={col.id}
+                            tabIndex={0}
                             onClick={() => {
                               if (!isEditing) {
+                                setEditingCell({
+                                  rowId: row.rowId,
+                                  colId: col.id,
+                                  draftValue: raw,
+                                })
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (!isEditing && e.key === 'Enter') {
+                                e.preventDefault()
                                 setEditingCell({
                                   rowId: row.rowId,
                                   colId: col.id,
@@ -460,12 +680,23 @@ export function ReviewPage() {
                                 }
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
+                                    e.preventDefault()
                                     void commitCellEdit(
                                       row.rowId,
                                       col.id,
                                       editingCell.draftValue,
+                                      'next-row',
+                                    )
+                                  } else if (e.key === 'Tab') {
+                                    e.preventDefault()
+                                    void commitCellEdit(
+                                      row.rowId,
+                                      col.id,
+                                      editingCell.draftValue,
+                                      e.shiftKey ? 'prev-col' : 'next-col',
                                     )
                                   } else if (e.key === 'Escape') {
+                                    e.preventDefault()
                                     setEditingCell(null)
                                   }
                                 }}
@@ -535,7 +766,6 @@ export function ReviewPage() {
         </Card>
       )}
 
-      {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line">
         <div className="flex flex-wrap items-center gap-3">
           <b className="text-ink">
@@ -560,7 +790,7 @@ export function ReviewPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="danger" onClick={handleDiscard}>
+          <Button variant="danger" onClick={() => void handleDiscard()}>
             Discard import
           </Button>
           <Button
@@ -573,7 +803,6 @@ export function ReviewPage() {
         </div>
       </div>
 
-      {/* Approve confirmation dialog */}
       {confirmOpen ? (
         <div
           role="dialog"
@@ -583,7 +812,7 @@ export function ReviewPage() {
           style={{ backgroundColor: 'var(--scrim)' }}
         >
           <div
-            className="w-full md:max-w-[460px] bg-surface border border-line rounded-t-[16px] md:rounded-[12px] p-5"
+            className="w-full md:max-w-[480px] bg-surface border border-line rounded-t-[16px] md:rounded-[12px] p-5"
             style={{ boxShadow: 'var(--shadow)' }}
           >
             {committedCount !== null ? (
@@ -599,18 +828,32 @@ export function ReviewPage() {
                   {committedCount} transactions imported
                 </h2>
                 <p className="text-ink2 m-0">
-                  Saved to this browser. You can undo this import later from Imports.
+                  Saved to IndexedDB in this browser. You can undo this import
+                  later from Imports.
                 </p>
                 <div className="flex justify-end gap-2 mt-2">
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      clearDraft()
-                      navigate('/dashboard')
-                    }}
-                  >
-                    Go to Dashboard
-                  </Button>
+                  {queuedFiles.length > 0 ? (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        clearDraft()
+                        const nextFile = shiftQueuedFile()
+                        if (nextFile) void startImport(nextFile)
+                      }}
+                    >
+                      Next file ({queuedFiles[0].name})
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        clearDraft()
+                        navigate('/dashboard')
+                      }}
+                    >
+                      Go to Dashboard
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -629,28 +872,74 @@ export function ReviewPage() {
                   <dt className="py-2 border-b border-line text-muted flex items-center">
                     Account
                   </dt>
-                  <dd className="py-2 border-b border-line m-0 flex justify-end">
-                    <select
-                      value={effectiveAccountId}
-                      onChange={(e) => setSelectedAccountId(e.target.value)}
-                      className="h-8 px-2 rounded-[6px] border border-line-strong bg-surface text-ink text-[13px]"
-                    >
-                      {(accounts ?? []).length === 0 ? (
-                        <option value="">
-                          {metadata?.bankName
-                            ? `${metadata.bankName}${metadata.accountNumber ? ` (${metadata.accountNumber})` : ''}`
-                            : 'Create account automatically'}
-                        </option>
-                      ) : (
-                        (accounts ?? []).map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.name}
-                            {acc.mask ? ` ••${acc.mask}` : ''}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                  <dd className="py-2 border-b border-line m-0 flex flex-col items-end gap-2">
+                    {creatingAccount ? (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 w-full">
+                        <input
+                          type="text"
+                          value={newAccountName}
+                          onChange={(e) => setNewAccountName(e.target.value)}
+                          placeholder="Account name"
+                          className="h-8 px-2 rounded-[6px] border border-line-strong bg-surface text-ink text-[12px] flex-1 min-w-[120px]"
+                        />
+                        <input
+                          type="text"
+                          value={newAccountMask}
+                          onChange={(e) => setNewAccountMask(e.target.value)}
+                          placeholder="Last 4"
+                          maxLength={6}
+                          className="h-8 px-2 rounded-[6px] border border-line-strong bg-surface text-ink text-[12px] w-[72px]"
+                        />
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => void handleCreateAccount()}
+                        >
+                          Save
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setCreatingAccount(false)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label="Destination account"
+                          value={effectiveAccountId}
+                          onChange={(e) => setSelectedAccountId(e.target.value)}
+                          className="h-8 px-2 rounded-[6px] border border-line-strong bg-surface text-ink text-[13px]"
+                        >
+                          {accounts.length === 0 ? (
+                            <option value="">
+                              {metadata?.bankName
+                                ? `${metadata.bankName}${metadata.accountNumber ? ` (••${metadata.accountNumber.slice(-4)})` : ''}`
+                                : 'Primary Account (auto-create)'}
+                            </option>
+                          ) : (
+                            accounts.map((acc) => (
+                              <option key={acc.id} value={acc.id}>
+                                {acc.name}
+                                {acc.mask ? ` ••${acc.mask}` : ''}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                        <Button
+                          size="sm"
+                          onClick={() => setCreatingAccount(true)}
+                          title="Create new account"
+                        >
+                          <Plus className="w-3 h-3" />
+                          New
+                        </Button>
+                      </div>
+                    )}
                   </dd>
+
                   {metadata?.summaryDateRange ? (
                     <>
                       <dt className="py-2 border-b border-line text-muted">Period</dt>
@@ -659,14 +948,41 @@ export function ReviewPage() {
                       </dd>
                     </>
                   ) : null}
+
+                  <dt className="py-2 border-b border-line text-muted">Money out</dt>
+                  <dd className="py-2 border-b border-line m-0 flex justify-end items-center gap-2">
+                    <span className="text-[12px] text-muted">
+                      {approveTotals.outCount} rows
+                    </span>
+                    <b>{formatMoney(approveTotals.outMinor, 'USD')}</b>
+                  </dd>
+
+                  <dt className="py-2 border-b border-line text-muted">Money in</dt>
+                  <dd className="py-2 border-b border-line m-0 flex justify-end items-center gap-2">
+                    <span className="text-[12px] text-muted">
+                      {approveTotals.inCount} rows
+                    </span>
+                    <b className="text-good-ink">
+                      +{formatMoney(approveTotals.inMinor, 'USD')}
+                    </b>
+                  </dd>
+
                   <dt className="py-2 border-b border-line text-muted">Left out</dt>
                   <dd className="py-2 border-b border-line m-0 text-right">
                     {rows.length - selectedRows.length} rows
+                    {duplicateCount > 0 ? ` (${duplicateCount} duplicates)` : ''}
                   </dd>
                 </dl>
 
+                {commitError ? (
+                  <div className="mb-3">
+                    <ErrorState error={commitError} />
+                  </div>
+                ) : null}
+
                 <p className="text-[12px] text-muted mb-4 mt-0">
-                  Saved to this browser. You can undo this import later from Imports.
+                  Saved locally in this browser. You can undo this import later from
+                  Imports.
                 </p>
 
                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">

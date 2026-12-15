@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type {
   ColumnRole,
+  DraftCell,
   DraftRow,
   ImportDraft,
   ImportMetadata,
@@ -27,6 +28,8 @@ interface ImportDraftState {
   toggleRowSelected: (rowId: string) => void
   toggleAllSelected: (selected: boolean) => void
   updateCell: (rowId: string, columnId: string, raw: string) => void
+  addRow: () => DraftRow
+  deleteSelectedRows: () => void
   setIssues: (issues: RowIssue[]) => void
   undo: () => void
   redo: () => void
@@ -47,7 +50,7 @@ export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
   loadDraft: (draft) => {
     const columnRoles: Record<string, ColumnRole> = {}
     for (const col of draft.columns) {
-      columnRoles[col.id] = col.suggestedRole
+      columnRoles[col.id] = draft.columnRoles?.[col.id] ?? col.suggestedRole
     }
     set({
       draftId: draft.draftId,
@@ -108,6 +111,37 @@ export const useImportDraftStore = create<ImportDraftState>((set, get) => ({
           },
         }
       }),
+    })
+  },
+
+  addRow: () => {
+    const { rows, columns, columnRoles, undoStack } = get()
+    const cells: Record<string, DraftCell> = {}
+    for (const col of columns) cells[col.id] = { raw: '' }
+    const nextNumber =
+      rows.length > 0 ? Math.max(...rows.map((r) => r.rowNumber)) + 1 : 1
+    const newRow: DraftRow = {
+      rowId: `manual${Date.now().toString(36).slice(-5)}`,
+      rowNumber: nextNumber,
+      selected: true,
+      isDuplicate: false,
+      editedColumns: columns.map((c) => c.id),
+      cells,
+    }
+    set({
+      undoStack: [...undoStack, { rows, columnRoles }],
+      redoStack: [],
+      rows: [newRow, ...rows],
+    })
+    return newRow
+  },
+
+  deleteSelectedRows: () => {
+    const { rows, columnRoles, undoStack } = get()
+    set({
+      undoStack: [...undoStack, { rows, columnRoles }],
+      redoStack: [],
+      rows: rows.filter((r) => !r.selected),
     })
   },
 

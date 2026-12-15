@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import type { DateRange, TxDirection } from '../api/types'
 
-export type PeriodPreset = 'this-month' | 'last-3-months' | 'this-year' | 'custom'
+export type PeriodPreset =
+  | 'this-month'
+  | 'last-3-months'
+  | 'this-year'
+  | 'all-time'
+  | 'custom'
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear()
@@ -10,14 +15,23 @@ function toIsoDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-export function getPresetRange(preset: Exclude<PeriodPreset, 'custom'>): DateRange {
+export function getPresetRange(
+  preset: Exclude<PeriodPreset, 'custom'>,
+): DateRange {
+  if (preset === 'all-time') return { from: '', to: '' }
   const now = new Date()
   const end = toIsoDate(now)
   if (preset === 'this-month') {
-    return { from: toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: end }
+    return {
+      from: toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)),
+      to: end,
+    }
   }
   if (preset === 'last-3-months') {
-    return { from: toIsoDate(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: end }
+    return {
+      from: toIsoDate(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
+      to: end,
+    }
   }
   return { from: toIsoDate(new Date(now.getFullYear(), 0, 1)), to: end }
 }
@@ -40,7 +54,7 @@ interface FiltersState {
 }
 
 export const useFiltersStore = create<FiltersState>((set, get) => ({
-  period: 'this-month',
+  period: 'all-time',
   customRange: getPresetRange('this-month'),
   accountId: 'all',
   categoryId: 'all',
@@ -56,7 +70,7 @@ export const useFiltersStore = create<FiltersState>((set, get) => ({
 
   resetFilters: () =>
     set({
-      period: 'this-month',
+      period: 'all-time',
       customRange: getPresetRange('this-month'),
       accountId: 'all',
       categoryId: 'all',

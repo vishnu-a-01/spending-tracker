@@ -97,6 +97,7 @@ export interface ImportDraft {
   createdAt: string
   metadata?: ImportMetadata
   columns: SourceColumn[]
+  columnRoles?: Record<string, ColumnRole>
   rows: DraftRow[]
   issues: RowIssue[]
 }
@@ -157,6 +158,7 @@ export interface TxFilter {
   categoryId?: string
   direction?: TxDirection
   uncategorizedOnly?: boolean
+  excludeIgnored?: boolean
   sortBy?: 'date' | 'merchant' | 'amount'
   sortDir?: 'asc' | 'desc'
 }
@@ -169,6 +171,7 @@ export interface PageRequest {
 export interface Totals {
   outMinor: number
   inMinor: number
+  ignoredCount?: number
   currency: CurrencyCode
 }
 
@@ -181,6 +184,7 @@ export interface Page<T> {
 
 export interface Transaction {
   id: string
+  importId: string
   date: string
   merchant: string
   categoryId: string | null
@@ -192,6 +196,15 @@ export interface Transaction {
   sourceFileName: string
   sourceRowNumber: number
   rawText: string
+  counterpartyAccount?: string | null
+  ignored?: boolean
+}
+
+export interface IgnoredAccount {
+  id: string
+  accountRef: string
+  label: string
+  createdAt: string
 }
 
 export interface PeriodDelta {
@@ -233,7 +246,21 @@ export interface MerchantTotal {
   currency: CurrencyCode
 }
 
-export type SubscriptionStatus = 'active' | 'pending' | 'price-changed' | 'possibly-cancelled'
+export type SubscriptionStatus =
+  | 'active'
+  | 'pending'
+  | 'price-changed'
+  | 'possibly-cancelled'
+  | 'dismissed'
+
+export interface SubscriptionInput {
+  service: string
+  cadenceLabel: string
+  nextChargeDate: string
+  eachTimeMinor: number
+  perYearMinor: number
+  currency: CurrencyCode
+}
 
 export interface Subscription {
   id: string
@@ -274,6 +301,13 @@ export interface BudgetInput {
   currency: CurrencyCode
 }
 
+export interface Rule {
+  id: string
+  merchant: string
+  categoryId: string
+  createdAt: string
+}
+
 export interface RuleInput {
   merchant: string
   categoryId: string
@@ -290,12 +324,21 @@ export interface SpendlyApi {
   hasData(): Promise<boolean>
   imports: {
     start(file: File): Promise<{ draftId: string }>
+    retryWithPassword(draftId: string, password: string): Promise<void>
     onProgress(draftId: string, cb: (p: ImportProgress) => void): Unsubscribe
     getDraft(draftId: string): Promise<ImportDraft>
-    validate(draftId: string, rows: DraftRow[]): Promise<RowIssue[]>
+    saveDraft(
+      draftId: string,
+      patch: { rows?: DraftRow[]; columnRoles?: Record<string, ColumnRole>; issues?: RowIssue[] },
+    ): Promise<void>
+    validate(
+      draftId: string,
+      rows: DraftRow[],
+      columnRoles?: Record<string, ColumnRole>,
+    ): Promise<RowIssue[]>
     commit(
       draftId: string,
-      opts: { accountId: string; rows: DraftRow[] },
+      opts: { accountId: string; rows: DraftRow[]; columnRoles?: Record<string, ColumnRole> },
     ): Promise<ImportResult>
     discard(draftId: string): Promise<void>
     list(): Promise<ImportSummary[]>
@@ -308,23 +351,34 @@ export interface SpendlyApi {
     ): Promise<Page<Transaction> & { totals: Totals }>
     update(
       id: string,
-      patch: { categoryId?: string | null; note?: string },
+      patch: { categoryId?: string | null; note?: string; merchant?: string },
     ): Promise<Transaction>
   }
   analytics: {
     summary(range: DateRange, accountId?: string): Promise<Summary>
-    spendOverTime(range: DateRange, bucket: 'day' | 'month'): Promise<SeriesPoint[]>
-    byCategory(range: DateRange): Promise<CategoryTotal[]>
-    topMerchants(range: DateRange, limit: number): Promise<MerchantTotal[]>
+    spendOverTime(
+      range: DateRange,
+      bucket: 'day' | 'month',
+      accountId?: string,
+    ): Promise<SeriesPoint[]>
+    byCategory(range: DateRange, accountId?: string): Promise<CategoryTotal[]>
+    topMerchants(
+      range: DateRange,
+      limit: number,
+      accountId?: string,
+    ): Promise<MerchantTotal[]>
   }
   subscriptions: {
     list(): Promise<Subscription[]>
     upcoming(days: number): Promise<UpcomingCharge[]>
     confirm(id: string): Promise<void>
     dismiss(id: string): Promise<void>
+    create(input: SubscriptionInput): Promise<Subscription>
+    remove(id: string): Promise<void>
   }
   budgets: {
     list(month: string): Promise<BudgetStatus[]>
+    suggest(month: string): Promise<BudgetInput[]>
     upsert(b: BudgetInput): Promise<void>
     remove(id: string): Promise<void>
   }
@@ -336,7 +390,14 @@ export interface SpendlyApi {
     create(a: AccountInput): Promise<Account>
   }
   rules: {
-    create(r: RuleInput): Promise<void>
+    list(): Promise<Rule[]>
+    create(r: RuleInput): Promise<Rule>
+    remove(id: string): Promise<void>
+  }
+  ignoredAccounts: {
+    list(): Promise<IgnoredAccount[]>
+    add(accountRef: string, label?: string): Promise<IgnoredAccount>
+    remove(accountRef: string): Promise<void>
   }
   data: {
     export(): Promise<Blob>

@@ -1,4 +1,4 @@
-import { Check, FileText } from 'lucide-react'
+import { Check, FileText, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { bumpDataVersion, getApi } from '../../api'
@@ -23,6 +23,8 @@ export function ParsingPage() {
   useShellHeader('Importing')
 
   const [progress, setProgress] = useState<ImportProgress | null>(null)
+  const [password, setPassword] = useState('')
+  const [unlocking, setUnlocking] = useState(false)
 
   useEffect(() => {
     if (!draftId) return
@@ -60,6 +62,66 @@ export function ParsingPage() {
         error={{ kind: 'draft-not-found', draftId: '' }}
         onRetry={() => navigate('/welcome')}
       />
+    )
+  }
+
+  const handleUnlock = async () => {
+    if (!draftId || !password) return
+    setUnlocking(true)
+    try {
+      await getApi().imports.retryWithPassword(draftId, password)
+      setPassword('')
+    } finally {
+      setUnlocking(false)
+    }
+  }
+
+  if (progress?.error?.kind === 'pdf-password-required') {
+    return (
+      <div className="max-w-[480px] mx-auto pt-4">
+        <Card className="p-5 flex flex-col gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-[10px] bg-warn-wash text-warn-ink grid place-items-center flex-none">
+              <Lock className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-[17px] font-semibold m-0">
+                Password-protected PDF
+              </h2>
+              <p className="text-[12px] text-muted m-0">
+                Enter the document password to read its rows. Nothing leaves your
+                browser.
+              </p>
+            </div>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleUnlock()
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="PDF password"
+              className="flex-1 h-8 px-2.5 rounded-[6px] border border-line-strong bg-surface text-ink text-[13px]"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!password || unlocking}
+            >
+              {unlocking ? 'Unlocking...' : 'Unlock'}
+            </Button>
+            <Button variant="ghost" onClick={handleCancel}>
+              Cancel
+            </Button>
+          </form>
+        </Card>
+      </div>
     )
   }
 
