@@ -1,75 +1,21 @@
-# React + TypeScript + Vite
+# Spendly
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Local-first personal spending tracker that runs entirely in the browser. Bank and card statements are parsed on-device and stored persistently in IndexedDB (Dexie) — nothing is uploaded to a server.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Import & Review:** Drag-and-drop or pick PDF (`pdfjs-dist`), Excel (`.xlsx`/`.xls` via SheetJS), or CSV statements with multi-file queuing, password-protected PDF unlocking, editable as-is review grid, column mapping, deterministic 11-char Base62 transaction IDs for duplicate detection, and persisted drafts.
+- **Dashboard:** Period presets (`All time`, `This month`, `Last 3 months`, `This year`, `Custom`) and account filtering, prior-period KPI deltas, interactive Recharts spending chart with table views, category breakdown, top merchants, upcoming charges, and click-through deep links.
+- **Transactions:** Searchable, filterable, sortable ledger synced to the URL with a responsive detail drawer for merchant/category/note editing, merchant categorization rules, internal-transfer account ignoring (preventing checking ↔ savings double counting), and source-file provenance.
+- **Subscriptions & Budgets:** Automatic recurring-charge detection (with price-change and possibly-cancelled flags), manual subscription tracking, repeating monthly category budgets, inline limit editing, and 3-month spending limit suggestions.
+- **Data Controls:** Full JSON backup export, restore, undo import, ignored-account management, storage usage monitoring, and light/dark themes.
 
-## React Compiler
+## Scripts
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev      # Start Vite dev server
+npm run build    # Type-check and build production bundle
+npm run lint     # Run ESLint
+npm run preview  # Preview production build
 ```

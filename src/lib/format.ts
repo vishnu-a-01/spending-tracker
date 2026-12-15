@@ -47,3 +47,12 @@ export function formatBytes(bytes: number): string {
   if (kb < 1024) return `${kb.toFixed(1)} KB`
   return `${(kb / 1024).toFixed(1)} MB`
 }
+
+export function parseMoneyMinor(raw: string): number | null {
+  const cleaned = raw.trim().replace(/[$,\s]/g, '')
+  if (!cleaned) return null
+  if (!/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null
+  const num = Number(cleaned)
+  if (!Number.isFinite(num)) return null
+  return Math.round(num * 100)
+}

@@ -99,6 +99,16 @@
   );
 }
 
+.drawer-backdrop {
+  background-color: var(--scrim);
+}
+
+@media (min-width: 1280px) {
+  .drawer-backdrop {
+    background-color: transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

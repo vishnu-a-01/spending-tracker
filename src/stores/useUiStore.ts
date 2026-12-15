@@ -41,21 +41,31 @@ function applyThemeToDom(theme: ThemeMode): void {
   }
 }
 
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+
 interface UiState {
   theme: ThemeMode
   sidebarCollapsed: boolean
   activeTransactionDrawerId: string | null
+  toastMessage: string | null
+  queuedFiles: File[]
   setTheme: (theme: ThemeMode) => void
   toggleTheme: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   openTransactionDrawer: (txId: string) => void
   closeTransactionDrawer: () => void
+  showToast: (message: string) => void
+  dismissToast: () => void
+  enqueueFiles: (files: File[]) => void
+  shiftQueuedFile: () => File | undefined
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
   theme: readInitialTheme(),
   sidebarCollapsed: readInitialSidebar(),
   activeTransactionDrawerId: null,
+  toastMessage: null,
+  queuedFiles: [],
 
   setTheme: (theme) => {
     applyThemeToDom(theme)
@@ -79,4 +89,30 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   openTransactionDrawer: (txId) => set({ activeTransactionDrawerId: txId }),
   closeTransactionDrawer: () => set({ activeTransactionDrawerId: null }),
+
+  showToast: (message) => {
+    if (toastTimer) clearTimeout(toastTimer)
+    set({ toastMessage: message })
+    toastTimer = setTimeout(() => {
+      set({ toastMessage: null })
+      toastTimer = null
+    }, 3000)
+  },
+
+  dismissToast: () => {
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = null
+    set({ toastMessage: null })
+  },
+
+  enqueueFiles: (files) =>
+    set((state) => ({ queuedFiles: [...state.queuedFiles, ...files] })),
+
+  shiftQueuedFile: () => {
+    const current = get().queuedFiles
+    if (current.length === 0) return undefined
+    const [first, ...rest] = current
+    set({ queuedFiles: rest })
+    return first
+  },
 }))

@@ -1,13 +1,13 @@
-import { createMockProvider } from './mockProvider'
+import { createLocalProvider } from './localProvider'
 import type { SpendlyApi } from './types'
 
 export * from './types'
 
 /**
  * Provider factory / singleton facade seam.
- * Uses an in-memory mock provider until the local IndexedDB provider is wired in.
+ * Backed by Dexie / IndexedDB so all data persists locally in the browser.
  */
-let activeProvider: SpendlyApi = createMockProvider()
+let activeProvider: SpendlyApi = createLocalProvider()
 const versionListeners = new Set<() => void>()
 let dataVersion = 0
 

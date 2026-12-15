@@ -17,7 +17,9 @@ import {
 } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { getApi } from '../api'
+import { Toast } from '../components/feedback/Toast'
 import { Button } from '../components/ui/Button'
+import { describeError } from '../lib/errors'
 import { useUiStore } from '../stores/useUiStore'
 import { ShellContext, type HeaderConfig } from './shellContext'
 
@@ -30,13 +32,13 @@ const NAV_ITEMS = [
 ] as const
 
 export function AppShell() {
-  const { theme, toggleTheme } = useUiStore()
+  const { theme, toggleTheme, enqueueFiles, showToast } = useUiStore()
   const navigate = useNavigate()
   const location = useLocation()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [header, setHeader] = useState<HeaderConfig>({ title: 'Spendly' })
 
-  const startMockImport = useCallback(
+  const startImport = useCallback(
     async (file: File) => {
       const { draftId } = await getApi().imports.start(file)
       navigate(`/import/${draftId}`)
@@ -49,8 +51,8 @@ export function AppShell() {
   }, [])
 
   const contextValue = useMemo(
-    () => ({ setHeader, triggerFilePicker, startMockImport }),
-    [triggerFilePicker, startMockImport],
+    () => ({ setHeader, triggerFilePicker, startImport }),
+    [triggerFilePicker, startImport],
   )
 
   const isImportFlow = location.pathname.startsWith('/import/')
@@ -163,19 +165,26 @@ export function AppShell() {
         <input
           ref={fileInputRef}
           type="file"
+          multiple
           accept=".pdf,.xlsx,.xls,.csv"
           className="hidden"
           onChange={async (e) => {
-            const file = e.target.files?.[0]
+            const files = Array.from(e.target.files ?? [])
             e.target.value = ''
-            if (!file) return
+            if (files.length === 0) return
+            if (files.length > 1) {
+              enqueueFiles(files.slice(1))
+              showToast(`Queued ${files.length - 1} additional file${files.length - 1 === 1 ? '' : 's'} for review`)
+            }
             try {
-              await startMockImport(file)
-            } catch {
-              // handled on Welcome / Imports views
+              await startImport(files[0])
+            } catch (err) {
+              const { title, detail } = describeError(err)
+              showToast(`${title}. ${detail}`)
             }
           }}
         />
+        <Toast />
       </div>
     </ShellContext.Provider>
   )
